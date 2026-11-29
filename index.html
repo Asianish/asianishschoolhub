@@ -6408,25 +6408,43 @@ function dictHtml(){
   if (!d.res.length) return `<p class="small muted">У словнику нічого не знайдено для «${esc(d.q)}». Спробуйте інше написання.</p>`;
   const have = new Set(bankWords().map(w => w.h));
   return `<div class="small muted" style="font-weight:600">Словник: «${esc(d.q)}»</div><div class="wlist">${d.res.map((w, i) => `<div class="wl dict"><span class="h">${esc(w.h)}</span>
-      <span class="m"><span class="py">${esc(w.p)}${w.pos ? ` · <span class="muted">${esc(w.pos)}</span>` : ""}${w.hsk ? ` <span class="pill soft">HSK ${esc(w.hsk)}</span>` : ""}</span><span>${esc(w.uk)}</span>
+      <span class="m"><span class="py">${w.k ? `<span lang="ja">${esc(w.k)}</span> · ` : ""}${esc(w.p)}${w.pos ? ` · <span class="muted">${esc(w.pos)}</span>` : ""}${w.hsk ? ` <span class="pill soft">${LANG_CUR === "zh" ? "HSK " : LANG_CUR === "ko" && /^\d$/.test(w.hsk) ? "TOPIK " : ""}${esc(w.hsk)}</span>` : ""}</span><span>${esc(w.uk)}</span>
         ${w.ex.length ? `<span class="dex"><span class="han">${esc(w.ex[0].zh)}</span> <span class="muted">${esc(w.ex[0].uk)}</span></span>` : ""}</span>
       <span class="acts">${speakBtn(sayW(w))}${hwBtn(w)}${have.has(w.h) ? `<span class="pill gold">У банці</span>` : `<button class="btn sm" data-act="dictAdd" data-arg="${i}">☆ До банки</button>`}</span></div>`).join("")}</div>`;
 }
 let dictTimer = null;
 function dictUpdate(){ const r = $("#dict-results"); if (r) r.innerHTML = dictHtml(); bankUpdateResults(); }
+// the dictionary request is written for the language being studied (it used to ask for Chinese in every language)
+function dictPrompt(q){
+  const ex = '"ex":[{"zh":"коротке природне речення з цим словом","py":"транскрипція речення","uk":"переклад українською"},{"zh":"…","py":"…","uk":"…"}]';
+  if (LANG_CUR === "ko") return `Ти точний корейсько-український словник сучасної корейської мови (Південна Корея). Запит студента: «${q}». Запит може бути хангилем, латинською транскрипцією або словом українською, російською чи англійською.
+Поверни ЛИШЕ JSON-масив до 6 найрелевантніших реальних корейських слів чи сталих виразів (лише хангилем, без ханча), від найуживанішого. Якщо запит — корейське слово, перше в масиві — саме воно.
+Формат кожного елемента: {"h":"слово хангилем","p":"латинська транскрипція (Revised Romanization)","uk":"короткий переклад українською, 1–3 значення через «;»","pos":"частина мови українською, коротко","hsk":"рівень TOPIK 1–6 або \"\"",${ex}}.
+Якщо такого корейського слова не існує — поверни [].`;
+  if (LANG_CUR === "ja") return `Ти точний японсько-український словник сучасної японської мови. Запит студента: «${q}». Запит може бути кандзі, каною, ромадзі або словом українською, російською чи англійською.
+Поверни ЛИШЕ JSON-масив до 6 найрелевантніших реальних ЯПОНСЬКИХ слів чи сталих виразів (не китайських!), від найуживанішого. Пиши слова так, як їх звичайно пишуть японці: кандзі з окуриґаною або каною. Якщо запит — японське слово, перше в масиві — саме воно.
+Формат кожного елемента: {"h":"слово японською","k":"читання хіраганою","p":"ромадзі (Хепберн)","uk":"короткий переклад українською, 1–3 значення через «;»","pos":"частина мови українською, коротко","hsk":"рівень JLPT N5–N1 або \"\"","ex":[{"zh":"коротке природне речення японською","f":"те саме речення з фуріганою у форматі 漢字[かんじ] після кожного кандзі","py":"ромадзі речення","uk":"переклад українською"},{"zh":"…","f":"…","py":"…","uk":"…"}]}.
+Якщо такого японського слова не існує — поверни [].`;
+  return `Ти точний китайсько-український словник сучасної китайської мови (спрощені ієрогліфи, норма путунхуа). Запит студента: «${q}». Запит може бути ієрогліфами, піньїнем (з тонами чи без) або словом українською, російською чи англійською.
+Поверни ЛИШЕ JSON-масив до 6 найрелевантніших реальних слів чи сталих виразів китайської, від найуживанішого. Якщо запит — китайське слово, перше в масиві — саме воно.
+Формат кожного елемента: {"h":"ієрогліфи","p":"піньїнь з тоновими знаками","uk":"короткий переклад українською, 1–3 значення через «;»","pos":"частина мови українською, коротко","hsk":"рівень HSK 1–6 або \"7-9\", або \"\" якщо поза HSK",${ex.replace("транскрипція речення", "піньїнь речення")}}.
+Якщо такого слова не існує — поверни [].`;
+}
+const BANK_PH = () => LANG_CUR === "ko" ? {q: "Будь-яке слово: 사랑, sarang або «любов»", h: "영화", p: "yeonghwa", uk: "фільм", hl: "Слово хангилем", pl: "Транскрипція"}
+  : LANG_CUR === "ja" ? {q: "Будь-яке слово: 勉強, べんきょう або «вчитися»", h: "映画", p: "えいが", uk: "фільм", hl: "Слово (кандзі або кана)", pl: "Читання каною"}
+  : {q: "Будь-яке слово: 学习, xuexi або «вчитися»", h: "电影", p: "diànyǐng", uk: "фільм", hl: "Ієрогліфи", pl: "Піньїнь"};
 async function dictSearch(){
   const q = S.bankQ.trim(); if (!q) return;
   if (!S.sample){ S.dict = {q, busy: false, res: [], err: "Пошук у великому словнику поки недоступний. Шукайте серед слів платформи вище."}; dictUpdate(); return; }
   S.dict = {q, busy: true, res: [], err: ""}; dictUpdate();
   try {
-    const res = await S.sample.json(`Ти точний ${LNAME()}о-український словник сучасної ${LNAME()}ої мови (спрощені ієрогліфи, норма путунхуа). Запит студента: «${q}». Запит може бути ієрогліфами, піньїнем (з тонами чи без) або словом українською, російською чи англійською.
-Поверни ЛИШЕ JSON-масив до 6 найрелевантніших реальних слів чи сталих виразів ${LNAME()}ої, від найуживанішого. Якщо запит — ${LNAME()}е слово, перше в масиві — саме воно.
-Формат кожного елемента: {"h":"ієрогліфи","p":"піньїнь з тоновими знаками","uk":"короткий переклад українською, 1–3 значення через «;»","pos":"частина мови українською, коротко","hsk":"рівень HSK 1–6 або \"7-9\", або \"\" якщо поза HSK","ex":[{"zh":"коротке природне речення з цим словом","py":"піньїнь речення","uk":"переклад українською"},{"zh":"…","py":"…","uk":"…"}]}.
-Якщо такого слова не існує — поверни [].`, {cache: true, modelTier: "quick"});
+    const res = await S.sample.json(dictPrompt(q), {cache: true, modelTier: "quick"});
     if (!Array.isArray(res)) throw {code: "invalid_json"};
     const str = x => String(x ?? "").trim();
-    S.dict.res = res.filter(w => w && str(w.h) && str(w.uk) && TGT().test(str(w.h))).slice(0, 6).map(w => ({h: str(w.h).slice(0, 20), p: str(w.p).slice(0, 60), uk: str(w.uk).slice(0, 120), pos: str(w.pos).slice(0, 30), hsk: str(w.hsk).slice(0, 4),
-      ex: (Array.isArray(w.ex) ? w.ex : []).filter(x => x && str(x.zh)).slice(0, 3).map(x => ({zh: str(x.zh).slice(0, 80), py: str(x.py).slice(0, 160), uk: str(x.uk).slice(0, 160)}))}));
+    const L = LANG_CUR, okW = w => L === "ja" ? /[぀-ゟ]/.test(str(w.k)) && /[\u3400-\u9fff぀-ヿ]/.test(str(w.h)) : TGT().test(str(w.h)); // a Japanese answer must carry a kana reading: this keeps Chinese words out
+    if (S.dict.q !== q || LANG_CUR !== L) return;
+    S.dict.res = res.filter(w => w && str(w.h) && str(w.uk) && okW(w)).slice(0, 6).map(w => ({h: str(w.h).slice(0, 20), p: str(w.p).slice(0, 60), ...(L === "ja" ? {k: str(w.k).slice(0, 40)} : {}), uk: str(w.uk).slice(0, 120), pos: str(w.pos).slice(0, 30), hsk: str(w.hsk).slice(0, 6),
+      ex: (Array.isArray(w.ex) ? w.ex : []).filter(x => x && str(x.zh)).slice(0, 3).map(x => ({zh: str(x.zh).slice(0, 80), ...(L === "ja" && str(x.f) ? {f: str(x.f).slice(0, 200)} : {}), py: str(x.py).slice(0, 160), uk: str(x.uk).slice(0, 160)}))}));
   } catch(err){ S.dict.err = aiErr(err); }
   S.dict.busy = false; if (S.dict.q === q) dictUpdate();
 }
@@ -6436,13 +6454,13 @@ function bankView(){
       <div class="row"><button class="btn primary" data-act="deckTab" data-arg="bank" ${n ? "" : "disabled"}>Повторити всі (${n})</button><button class="btn" data-act="exSrc" data-arg="bank" ${n ? "" : "disabled"}>Вправа з банки</button></div></div>
     <div class="two">
       <div class="panel form"><h3>Знайти й додати слово</h3>
-        <input class="input" id="bank-q" value="${esc(S.bankQ)}" placeholder="Будь-яке слово: 学习, xuexi або «вчитися»" enterkeyhint="search" autocomplete="off" aria-label="Пошук слова">
+        <input class="input" id="bank-q" value="${esc(S.bankQ)}" placeholder="${esc(BANK_PH().q)}" enterkeyhint="search" autocomplete="off" aria-label="Пошук слова">
         <div id="bank-results">${bankSearchHtml()}</div>
         <div id="dict-results">${dictHtml()}</div>
-        <p class="small muted">Шукайте будь-яке ${LNAME()}е слово: ієрогліфами, піньїнем або українською, — результати зі словника з'являться самі. Слова зі словника й власні слова допомагають вчитися, але балів у рейтингу не дають.</p></div>
+        <p class="small muted">Шукайте будь-яке ${LNAME()}е слово: ${LANG_CUR === "ko" ? "хангилем, транскрипцією" : LANG_CUR === "ja" ? "кандзі, каною, ромадзі" : "ієрогліфами, піньїнем"} або українською, — результати зі словника з'являться самі. Слова зі словника й власні слова допомагають вчитися, але балів у рейтингу не дають.</p></div>
       <form class="panel form" data-form="bankOwn"><h3>Додати своє слово</h3>
-        <div class="grid2"><div class="field"><label for="bo-h">Ієрогліфи</label><input class="input han" id="bo-h" name="h" required placeholder="电影"></div><div class="field"><label for="bo-p">Піньїнь</label><input class="input" id="bo-p" name="p" placeholder="diànyǐng"></div></div>
-        <div class="field"><label for="bo-uk">Переклад</label><input class="input" id="bo-uk" name="uk" required placeholder="фільм"></div>
+        <div class="grid2"><div class="field"><label for="bo-h">${BANK_PH().hl}</label><input class="input han" id="bo-h" name="h" required placeholder="${BANK_PH().h}"></div><div class="field"><label for="bo-p">${BANK_PH().pl}</label><input class="input" id="bo-p" name="p" placeholder="${BANK_PH().p}"></div></div>
+        <div class="field"><label for="bo-uk">Переклад</label><input class="input" id="bo-uk" name="uk" required placeholder="${BANK_PH().uk}"></div>
         <p class="small muted">Власні слова допомагають вчитися, але балів у рейтингу не дають.</p>
         <button class="btn" type="submit">Додати до банки</button></form>
     </div>
@@ -7905,7 +7923,7 @@ const ACT = {
     const w = S.dict.res[Number(i)]; if (!w || !S.me) return; const me = S.me; me.bankOwn = me.bankOwn || [];
     if (me.bankOwn.some(x => x.h === w.h) || bankWords().some(x => x.h === w.h)){ toast("Це слово вже є в банці"); return; }
     if (me.bankOwn.length >= 300){ toast("У банці вже 300 власних слів"); return; }
-    me.bankOwn.push({id: rid("own"), h: w.h, p: w.p, uk: w.uk, ex: w.ex, src: "dict", lang: LANG_CUR}); me.bankAdded = (me.bankAdded || 0) + 1; saveMe(); toast("Додано до банки слів"); render();
+    me.bankOwn.push({id: rid("own"), h: w.h, p: w.p, ...(w.k ? {k: w.k} : {}), uk: w.uk, ex: w.ex, src: "dict", lang: LANG_CUR}); me.bankAdded = (me.bankAdded || 0) + 1; saveMe(); toast("Додано до банки слів"); render();
   },
   txLv(h){ S.txLv = h; S.txt = null; render(); },
   txOpen(id){ S.txt = txState(id); render(); window.scrollTo(0, 0); },
