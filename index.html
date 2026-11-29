@@ -284,7 +284,7 @@ textarea.input{min-height:110px;resize:vertical;font-family:var(--f-body)}
 .skwrap{align-items:stretch}
 .radar{width:100%;max-width:300px}.radar .rg{fill:none;stroke:var(--line);stroke-width:1}.radar .rc{fill:color-mix(in srgb,var(--accent) 22%,transparent);stroke:var(--accent);stroke-width:2}
 .radar .rp{fill:none;stroke:var(--gold);stroke-width:1.5;stroke-dasharray:4 3}.radar .rl{font-family:var(--f-han);font-size:15px;fill:var(--gold-ink)}
-.skills{display:flex;flex-direction:column;gap:14px}.skrow{display:flex;gap:12px;align-items:center}.skh{font-family:var(--f-han);font-size:1.5rem;color:var(--gold-ink);width:1.6em;text-align:center}
+.skh.wide{width:3.6em;font-size:1.05rem;white-space:nowrap;flex:none}.skills{display:flex;flex-direction:column;gap:14px}.skrow{display:flex;gap:12px;align-items:center}.skh{font-family:var(--f-han);font-size:1.5rem;color:var(--gold-ink);width:1.6em;text-align:center}
 .skmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}.skbar{height:9px;border-radius:999px;background:var(--surface2);overflow:hidden}.skbar i{display:block;height:100%;border-radius:999px}
 .spark{width:90px;height:26px;flex:none}.spark polyline{fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linejoin:round}
 .delta{font-weight:700;font-size:.8rem}.delta.up{color:var(--ok)}.delta.down{color:var(--bad)}
@@ -1855,7 +1855,7 @@ const KO_UI = [[/Рівні HSK/g, "Рівні"], [/рівнів HSK/g, "рів�
   [/піньїнем/g, "транскрипцією"], [/піньїню/g, "транскрипції"], [/піньїня/g, "транскрипції"], [/піньїнь/g, "транскрипція"], [/Піньїнь/g, "Транскрипція"],
   [/китайськ/g, "корейськ"], [/Китайськ/g, "Корейськ"], [/\bChinese\b/g, "Korean"], [/\bcharacters\b/g, "Hangul"], [/\bcharacter\b/g, "word"], [/\bCharacters\b/g, "Hangul"], [/\bCharacter\b/g, "Word"], [/\bpinyin\b/g, "romanization"], [/\bPinyin\b/g, "Romanization"], [/\btones\b/g, "pronunciation"]];
 const KO_SKIP = "script,style,textarea,input,.noi18n,.hanzi,.han,.h,[lang=zh],.koraw";
-const JA_UI = [[/HSK 1–5/g, "N5–N2"], [/HSK1–5/g, "N5–N2"], [/Рівні HSK/g, "Рівні JLPT"], [/рівнів HSK/g, "рівнів JLPT"], [/рівня HSK/g, "рівня"], [/HSK (\d)–(\d)/g, (m, a, b) => "N" + (6 - +a) + "–N" + (6 - +b)], [/HSK (\d)/g, (m, a) => "N" + (6 - +a)], [/\bHSK\b/g, "JLPT"],
+const JA_UI = [[/^Вимова й тони$/, "Вимова"], [/HSK 1–5/g, "N5–N2"], [/HSK1–5/g, "N5–N2"], [/Рівні HSK/g, "Рівні JLPT"], [/рівнів HSK/g, "рівнів JLPT"], [/рівня HSK/g, "рівня"], [/HSK (\d)–(\d)/g, (m, a, b) => "N" + (6 - +a) + "–N" + (6 - +b)], [/HSK (\d)/g, (m, a) => "N" + (6 - +a)], [/\bHSK\b/g, "JLPT"],
   [/Піньїнь та ієрогліфи/g, "Транскрипція й ієрогліфи"], [/Зіставте запис піньїнем з ієрогліфом/g, "Зіставте латинську транскрипцію зі словом"],
   [/піньїнем/g, "транскрипцією"], [/піньїню/g, "транскрипції"], [/піньїня/g, "транскрипції"], [/піньїнь/g, "транскрипція"], [/Піньїнь/g, "Транскрипція"],
   [/китайськ/g, "японськ"], [/Китайськ/g, "Японськ"], [/\bChinese\b/g, "Japanese"], [/\bpinyin\b/g, "romanization"], [/\bPinyin\b/g, "Romanization"], [/\btones\b/g, "pronunciation"]];
@@ -2760,6 +2760,12 @@ const SKILLS_DEF = [
   {id:"hanzi",  han:"字", name:"Ієрогліфи"},  {id:"tones", han:"音", name:"Вимова й тони"},
   {id:"gram",   han:"语", name:"Граматика"},  {id:"vocab", han:"词", name:"Лексика"}
 ];
+// the skill labels are written in the language being learned
+const SK_HAN = {
+  ko: {listen: "듣기", speak: "말하기", read: "읽기", write: "쓰기", hanzi: "한글", tones: "발음", gram: "문법", vocab: "어휘"},
+  ja: {listen: "聞く", speak: "話す", read: "読む", write: "書く", hanzi: "文字", tones: "発音", gram: "文法", vocab: "語彙"}
+};
+const skHan = s => SK_HAN[LANG_CUR]?.[s?.id] || s?.han || "";
 const SK_LEVELS = [[0, "не оцінено"], [1, "старт"], [3, "базово"], [5, "впевнено"], [7, "добре"], [9, "відмінно"]];
 const skLabel = v => { let t = SK_LEVELS[0][1]; for (const [k, n] of SK_LEVELS) if (v >= k) t = n; return t; };
 const skColor = v => v >= 7 ? "var(--ok)" : v >= 4 ? "var(--gold)" : v > 0 ? "var(--bad)" : "var(--line)";
@@ -2772,7 +2778,7 @@ function radarSvg(skills, prev){
   const R = 92, cx = 130, cy = 120, pt = (i, v) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n, r = R * v / 10; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
   const ring = k => skills.map((_, i) => pt(i, k).join(",")).join(" ");
   const poly = vals => vals.map((v, i) => pt(i, v).join(",")).join(" ");
-  const labels = skills.map((s, i) => { const [x, y] = pt(i, 12.2); return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" class="rl">${esc(s.han || s.name.slice(0, 1))}</text>`; }).join("");
+  const labels = skills.map((s, i) => { const [x, y] = pt(i, 12.2); return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" class="rl">${esc(skHan(s) || s.name.slice(0, 1))}</text>`; }).join("");
   const prevVals = prev ? skills.map(s => Number(prev[s.id] ?? 0)) : null;
   return `<svg viewBox="0 0 260 240" class="radar" role="img" aria-label="Діаграма навичок">
     ${[2, 4, 6, 8, 10].map(k => `<polygon points="${ring(k)}" class="rg"/>`).join("")}
@@ -2803,7 +2809,7 @@ function skillsView(sid, st, forStaff){
   }
   const rows = skills.map(s => { const v = Number(s.v) || 0, series = hist.map(h => Number(h.v?.[s.id] ?? 0)).filter((_, i, a) => a.length);
     const d = prev && prev[s.id] != null ? v - Number(prev[s.id]) : 0;
-    return `<div class="skrow"><span class="skh">${esc(s.han || "")}</span><div class="skmain"><div class="spread"><b>${esc(s.name)}</b><span class="small"><b class="num">${v}</b>/10 · ${skLabel(v)}${d ? ` <span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"}${Math.abs(d)}</span>` : ""}</span></div>
+    return `<div class="skrow"><span class="skh noi18n${[...skHan(s)].length > 1 ? " wide" : ""}">${esc(skHan(s))}</span><div class="skmain"><div class="spread"><b>${esc(s.name)}</b><span class="small"><b class="num">${v}</b>/10 · ${skLabel(v)}${d ? ` <span class="delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"}${Math.abs(d)}</span>` : ""}</span></div>
       <div class="skbar"><i style="width:${v * 10}%;background:${skColor(v)}"></i></div>${s.note ? `<div class="small muted">${esc(s.note)}</div>` : ""}</div>${sparkSvg(series)}</div>`; }).join("");
   return `<div class="two skwrap"><div class="panel" style="display:flex;flex-direction:column;align-items:center;gap:6px">
       ${radarSvg(skills, prev)}<div class="plegend"><span><i style="background:var(--accent)"></i>зараз</span>${prev ? `<span><i style="background:var(--gold)"></i>попередня оцінка</span>` : ""}</div>
@@ -2813,7 +2819,7 @@ function skillsView(sid, st, forStaff){
     ${pr.comment ? `<div class="panel fbk"><span class="eyebrow">Відгук викладача</span><p>${esc(pr.comment)}</p></div>` : ""}
     ${goals.length ? `<div class="panel"><b>Над чим працюємо</b><ul class="goals">${goals.map(g => `<li class="${g.done ? "done" : ""}"><span>${g.done ? "✓" : "○"}</span>${esc(g.t)}</li>`).join("")}</ul></div>` : ""}
     ${hist.length > 1 ? `<details class="panel"><summary><b>Історія оцінок</b> <span class="small muted">· ${hist.length} ${plural(hist.length, "запис", "записи", "записів")}</span></summary>
-      <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Дата</th>${skills.map(s => `<th class="n" title="${esc(s.name)}">${esc(s.han || s.name)}</th>`).join("")}</tr></thead><tbody>${hist.slice().reverse().map(h => `<tr><td>${fmtDate(h.d)}</td>${skills.map(s => `<td class="n">${h.v?.[s.id] ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}`;
+      <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Дата</th>${skills.map(s => `<th class="n noi18n" title="${esc(s.name)}">${esc(skHan(s) || s.name)}</th>`).join("")}</tr></thead><tbody>${hist.slice().reverse().map(h => `<tr><td>${fmtDate(h.d)}</td>${skills.map(s => `<td class="n">${h.v?.[s.id] ?? "—"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}`;
 }
 
 // ---- editor (staff)
@@ -2824,7 +2830,7 @@ function peOpen(sid){
 function peView(){
   const e = S.pedit, st = S.students[e.sid] || {name: "🧪 Тестовий учень"};
   const rows = e.skills.map((s, i) => `<div class="perow">
-      <div class="spread"><b><span class="han" style="color:var(--gold-ink);margin-right:6px">${esc(s.han)}</span>${esc(s.name)}</b><span class="small"><b class="num" id="pev-${i}">${s.v}</b>/10 · <span id="pel-${i}">${skLabel(s.v)}</span> <button class="link small" data-act="peDel" data-arg="${i}" aria-label="Прибрати навичку ${esc(s.name)}">прибрати</button></span></div>
+      <div class="spread"><b><span class="han noi18n" style="color:var(--gold-ink);margin-right:6px">${esc(skHan(s))}</span>${esc(s.name)}</b><span class="small"><b class="num" id="pev-${i}">${s.v}</b>/10 · <span id="pel-${i}">${skLabel(s.v)}</span> <button class="link small" data-act="peDel" data-arg="${i}" aria-label="Прибрати навичку ${esc(s.name)}">прибрати</button></span></div>
       <input type="range" min="0" max="10" step="1" value="${s.v}" data-pe="v" data-i="${i}" aria-label="${esc(s.name)}: рівень від 0 до 10">
       <input class="input" data-pe="note" data-i="${i}" value="${esc(s.note)}" placeholder="Коментар до навички (необов'язково): що вже добре, над чим попрацювати" maxlength="300"></div>`).join("");
   const goals = e.goals.map((g, i) => `<li class="${g.done ? "done" : ""}"><label class="check"><input type="checkbox" data-act="peGoal" data-arg="${i}" ${g.done ? "checked" : ""}> ${esc(g.t)}</label><button class="link small" data-act="peGoalDel" data-arg="${i}">видалити</button></li>`).join("");
@@ -3005,7 +3011,7 @@ function classSkills(c){
       ${allSk.map(s => { const x = sk.find(y => y.id === s.id), v = x ? Number(x.v) || 0 : null; return `<td class="n">${v == null ? "—" : v ? `<span class="skdot" style="--c:${skColor(v)}">${v}</span>` : `<span class="small muted">·</span>`}</td>`; }).join("")}
       <td><button class="btn sm" data-act="peOpen" data-arg="${esc(id)}">Оцінити</button></td></tr>`; }).join("");
   return `<div><div class="eyebrow">Прогрес навчання</div><h2>Навички учнів</h2><p class="small muted" style="max-width:62ch">Ви самі оцінюєте аудіювання, говоріння, читання, письмо та інші навички кожного учня (0–10). Учень бачить лише власну оцінку, ваші коментарі й цілі. Натисніть на ім'я, щоб побачити деталі й історію.</p></div>
-    <div class="tablewrap"><table><thead><tr><th>Учень</th>${isYoung(c) ? `<th class="n">Коментар за ${MONTHS[new Date().getMonth()]}</th>` : ""}${allSk.map(s => `<th class="n" title="${esc(s.name)}">${esc(s.han || "")} ${esc(s.name)}</th>`).join("")}<th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <div class="tablewrap"><table><thead><tr><th>Учень</th>${isYoung(c) ? `<th class="n">Коментар за ${MONTHS[new Date().getMonth()]}</th>` : ""}${allSk.map(s => `<th class="n" title="${esc(s.name)}"><span class="noi18n">${esc(skHan(s))}</span> ${esc(s.name)}</th>`).join("")}<th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 // ---- student tab
 function mySkillsTab(){
