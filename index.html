@@ -1664,7 +1664,20 @@ const cvLesson = d => ({id: d.id, title: d.title || "Заняття", hsk: "", w
 // "Банка слів": a student's own list. Own words (id "own…") never earn points or count as mastered.
 const isOwn = id => String(id).startsWith("own");
 const bankOwn = () => (S.me?.bankOwn || []).map(w => ({...w, lid: "own", lt: w.src === "dict" ? "Зі словника" : "Моє слово", hsk: "", own: true}));
-function bankWords(){ if (!S.me) return []; return [...(S.me.bank || []).map(wordById).filter(Boolean), ...bankOwn()]; }
+// which language a bank word belongs to (the bank used to mix languages for people who work in several of them)
+function langReset(){ S.txt = null; S.cards = null; S.ex = null; S.gdrill = null; S.level = null; S.bankQ = ""; S.mode = "vocab"; S.kj = null; }
+function bankGuessLang(w){
+  const h = String(w.h || ""), p = String(w.p || "");
+  if (/[가-힣]/.test(h)) return "ko"; if (/[぀-ヿ]/.test(h)) return "ja";
+  if (/[áǎàéěèíǐìóǒòúǔùǖǘǚǜ]/.test(p)) return "zh"; if (/[āēīōū]/.test(p) && !/ng\b/.test(p)) return "ja";
+  return "zh";
+}
+function wLangOf(w){
+  if (!w) return ""; if (w.own) return w.lang || bankGuessLang(w); if (w.hsk) return lvLang(w.hsk);
+  if (w.cv){ const d = S.cvocab[w.lid], c = d && S.classes[d.classId]; return c ? lvLang(c.course) : ""; }
+  return "";
+}
+function bankWords(){ if (!S.me) return []; return [...(S.me.bank || []).map(wordById).filter(Boolean), ...bankOwn()].filter(w => { const l = wLangOf(w); return !l || l === LANG_CUR; }); }
 const inBank = id => !!S.me && ((S.me.bank || []).includes(id) || isOwn(id));
 const dispName = st => (st.useAlias && st.alias ? st.alias : st.name) || "Студент";
 const masteredAll = st => Object.entries(st.words || {}).filter(([id, w]) => w.s >= MASTER && !isOwn(id)).length;
@@ -6155,7 +6168,9 @@ function hwAfterRender(){
 }
 
 function textsView(){
-  const ctx = currentCtx(); const t = S.txt && txById(S.txt.id); if (t) return textPage(t, ctx);
+  const ctx = currentCtx(); const t = S.txt && txById(S.txt.id);
+  if (t && lvLang(t.hsk) === LANG_CUR) return textPage(t, ctx);
+  if (S.txt) S.txt = null; // a text opened in another language: back to the list
   const {lv, cur} = txLevels(ctx), list = TEXTS.filter(x => x.hsk === cur), me = ctx.preview ? null : S.me;
   return `<div class="stack">
     <div class="levels"><span class="lbl">Рівень</span>${lv.map(h => `<button class="lvl" aria-pressed="${h === cur}" data-act="txLv" data-arg="${h}">${lvName(h)}<small>${TEXTS.filter(x => x.hsk === h).length}</small></button>`).join("")}</div>
@@ -7686,8 +7701,8 @@ const ACT = {
   nocode(){ S.allLang = false; ACT.spaces(); setTimeout(() => document.getElementById("nocode")?.scrollIntoView({block: "start", behavior: "smooth"}), 80); },
   allGo(v){ if (S.role !== "admin" || !ALL_VIEWS.has(v)) return; S.allLang = true; S.spMenu = false; S.gram = null; S.space = ""; S.hwEdit = null; S.hwSel = null; S.view = {name: v}; S.modal = null; if (v === "rank") cheer(); render(); window.scrollTo(0, 0); },
   allOpen(a){ const [l, v] = String(a).split(":"); if (!SPACES[l]) return; S.allLang = false; ACT.space(l); S.view = {name: v || "home"}; if (v === "hw"){ S.hwSel = null; S.hwEdit = null; } render(); window.scrollTo(0, 0); },
-  spaces(){ S.allLang = false; S.spMenu = false; S.gram = null; S.space = ""; try { localStorage.setItem("asianish.space", ""); } catch(e){} S.view = {name: "home"}; S.modal = null; render(); window.scrollTo(0, 0); },
-  space(id){ if (!SPACES[id]) return; S.allLang = false; S.spMenu = false; S.gram = null; S.space = id; try { localStorage.setItem("asianish.space", id); } catch(e){} S.view = {name: "home"}; S.modal = null; render(); window.scrollTo(0, 0); },
+  spaces(){ langReset(); S.allLang = false; S.spMenu = false; S.gram = null; S.space = ""; try { localStorage.setItem("asianish.space", ""); } catch(e){} S.view = {name: "home"}; S.modal = null; render(); window.scrollTo(0, 0); },
+  space(id){ if (!SPACES[id]) return; if (id !== S.space) langReset(); S.allLang = false; S.spMenu = false; S.gram = null; S.space = id; try { localStorage.setItem("asianish.space", id); } catch(e){} S.view = {name: "home"}; S.modal = null; render(); window.scrollTo(0, 0); },
   openTeacher(id){ S.gram = null; S.view = {name: "teacher", tid: id}; render(); window.scrollTo(0, 0); },
   newTeacher(){ S.modal = {kind: "teacher", id: null}; renderModal(); },
   editTeacher(id){ S.modal = {kind: "teacher", id}; renderModal(); },
@@ -7890,7 +7905,7 @@ const ACT = {
     const w = S.dict.res[Number(i)]; if (!w || !S.me) return; const me = S.me; me.bankOwn = me.bankOwn || [];
     if (me.bankOwn.some(x => x.h === w.h) || bankWords().some(x => x.h === w.h)){ toast("Це слово вже є в банці"); return; }
     if (me.bankOwn.length >= 300){ toast("У банці вже 300 власних слів"); return; }
-    me.bankOwn.push({id: rid("own"), h: w.h, p: w.p, uk: w.uk, ex: w.ex, src: "dict"}); me.bankAdded = (me.bankAdded || 0) + 1; saveMe(); toast("Додано до банки слів"); render();
+    me.bankOwn.push({id: rid("own"), h: w.h, p: w.p, uk: w.uk, ex: w.ex, src: "dict", lang: LANG_CUR}); me.bankAdded = (me.bankAdded || 0) + 1; saveMe(); toast("Додано до банки слів"); render();
   },
   txLv(h){ S.txLv = h; S.txt = null; render(); },
   txOpen(id){ S.txt = txState(id); render(); window.scrollTo(0, 0); },
@@ -8127,7 +8142,7 @@ const FORM = {
     if (!h || !uk){ toast("Вкажіть ієрогліфи й переклад"); return; }
     const me = S.me; me.bankOwn = me.bankOwn || [];
     if (me.bankOwn.length >= 300){ toast("У банці вже 300 власних слів"); return; }
-    me.bankOwn.push({id: rid("own"), h, p: fd.get("p").trim(), uk}); me.bankAdded = (me.bankAdded || 0) + 1; saveMe(); toast("Слово додано до банки"); render();
+    me.bankOwn.push({id: rid("own"), h, p: fd.get("p").trim(), uk, lang: LANG_CUR}); me.bankAdded = (me.bankAdded || 0) + 1; saveMe(); toast("Слово додано до банки"); render();
   },
   async waitCode(f){
     const fd = new FormData(f), err = $("#wc-err"), btn = $("#wc-btn"), code = String(fd.get("code") || "").trim(); if (!code || !S.me || !S.uid) return;
