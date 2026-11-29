@@ -1665,7 +1665,7 @@ const cvLesson = d => ({id: d.id, title: d.title || "Заняття", hsk: "", w
 const isOwn = id => String(id).startsWith("own");
 const bankOwn = () => (S.me?.bankOwn || []).map(w => ({...w, lid: "own", lt: w.src === "dict" ? "Зі словника" : "Моє слово", hsk: "", own: true}));
 // which language a bank word belongs to (the bank used to mix languages for people who work in several of them)
-function langReset(){ S.txt = null; S.cards = null; S.ex = null; S.gdrill = null; S.level = null; S.bankQ = ""; S.mode = "vocab"; S.kj = null; }
+function langReset(){ S.txt = null; S.cards = null; S.ex = null; S.gdrill = null; S.level = null; S.bankQ = ""; S.mode = "vocab"; S.kj = null; clearTimeout(dictTimer); S.dict = {q: "", busy: false, res: [], err: ""}; }
 function bankGuessLang(w){
   const h = String(w.h || ""), p = String(w.p || "");
   if (/[가-힣]/.test(h)) return "ko"; if (/[぀-ヿ]/.test(h)) return "ja";
@@ -6436,17 +6436,17 @@ const BANK_PH = () => LANG_CUR === "ko" ? {q: "Будь-яке слово: 사�
 async function dictSearch(){
   const q = S.bankQ.trim(); if (!q) return;
   if (!S.sample){ S.dict = {q, busy: false, res: [], err: "Пошук у великому словнику поки недоступний. Шукайте серед слів платформи вище."}; dictUpdate(); return; }
-  S.dict = {q, busy: true, res: [], err: ""}; dictUpdate();
+  const D = S.dict = {q, busy: true, res: [], err: ""}; dictUpdate();
   try {
     const res = await S.sample.json(dictPrompt(q), {cache: true, modelTier: "quick"});
     if (!Array.isArray(res)) throw {code: "invalid_json"};
     const str = x => String(x ?? "").trim();
     const L = LANG_CUR, okW = w => L === "ja" ? /[぀-ゟ]/.test(str(w.k)) && /[\u3400-\u9fff぀-ヿ]/.test(str(w.h)) : TGT().test(str(w.h)); // a Japanese answer must carry a kana reading: this keeps Chinese words out
-    if (S.dict.q !== q || LANG_CUR !== L) return;
-    S.dict.res = res.filter(w => w && str(w.h) && str(w.uk) && okW(w)).slice(0, 6).map(w => ({h: str(w.h).slice(0, 20), p: str(w.p).slice(0, 60), ...(L === "ja" ? {k: str(w.k).slice(0, 40)} : {}), uk: str(w.uk).slice(0, 120), pos: str(w.pos).slice(0, 30), hsk: str(w.hsk).slice(0, 6),
+    if (S.dict !== D || LANG_CUR !== L) return; // the student switched language or typed something else meanwhile
+    D.res = res.filter(w => w && str(w.h) && str(w.uk) && okW(w)).slice(0, 6).map(w => ({h: str(w.h).slice(0, 20), p: str(w.p).slice(0, 60), ...(L === "ja" ? {k: str(w.k).slice(0, 40)} : {}), uk: str(w.uk).slice(0, 120), pos: str(w.pos).slice(0, 30), hsk: str(w.hsk).slice(0, 6),
       ex: (Array.isArray(w.ex) ? w.ex : []).filter(x => x && str(x.zh)).slice(0, 3).map(x => ({zh: str(x.zh).slice(0, 80), ...(L === "ja" && str(x.f) ? {f: str(x.f).slice(0, 200)} : {}), py: str(x.py).slice(0, 160), uk: str(x.uk).slice(0, 160)}))}));
-  } catch(err){ S.dict.err = aiErr(err); }
-  S.dict.busy = false; if (S.dict.q === q) dictUpdate();
+  } catch(err){ if (S.dict !== D) return; D.err = aiErr(err); }
+  if (S.dict !== D) return; D.busy = false; dictUpdate();
 }
 function bankView(){
   const words = bankWords(), n = words.length;
