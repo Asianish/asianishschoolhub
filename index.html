@@ -865,6 +865,7 @@ ruby rt{font-size:.56em;font-family:var(--f-body);font-weight:500;color:var(--go
 .pyrow{display:flex;justify-content:flex-end;margin-bottom:6px}
 body.pyoff .py:not(.pykeep),body.pyoff ruby:not(.jf) rt,body.pyoff .pyx{display:none!important}
 body.furioff ruby.jf rt{display:none!important}
+.jrom{display:block;font-family:var(--f-ui,inherit);font-size:.62em;font-weight:500;letter-spacing:.03em;color:var(--muted);line-height:1.25;margin-top:.2em;text-transform:none;white-space:normal}.opt .jrom,.wchip .jrom{font-size:.68em}.hanzi .jrom{font-size:.3em}body.pyoff .jrom{display:none!important}
 ruby.jf{margin:0}
 .face .hanzi ruby.jf{gap:.12em}.face .hanzi ruby.jf rt{font-size:.26em;font-weight:500;color:var(--gold-ink,#8a6a2f);background:rgba(201,161,93,.14);border-radius:999px;padding:.12em .7em;letter-spacing:.12em;line-height:1.25}ruby.jf rt{font-family:"Noto Sans JP","Hiragino Sans",sans-serif;font-size:.5em;color:var(--gold-ink);font-weight:500}
 .furiall ruby{vertical-align:middle}.furiall ruby rt{font-size:.55em}
@@ -2147,6 +2148,7 @@ function render(){
   else html = studentView();
   app.innerHTML = html;
   tyRestore(tySnapNow);
+  try { jaHelp(); } catch(_){}
   renderModal();
   fillNames();
   hwAfterRender();
@@ -5236,6 +5238,64 @@ function furiSync(){ const on = furiOn(); document.body.classList.toggle("furiof
   b.title = en ? (on ? "Furigana (kana readings above kanji) shown — click to hide everywhere" : "Furigana hidden — click to show") : (on ? "Фурігану (читання каною над кандзі) показано — натисніть, щоб приховати всюди" : "Фурігану приховано — натисніть, щоб показати");
   b.innerHTML = `<span class="tgi">ふ</span><span class="small">${on ? (en ? "furigana" : "фурігана") : (en ? "off" : "вимк.")}</span>`; }
 
+// ---- Japanese exercises: furigana above kanji and romaji under every word / sentence (both can be switched off)
+let JAR = null, JARK = "";
+function jaRomaMaps(){
+  const key = Object.keys(S.lessons || {}).length + ":" + Object.keys(S.grammar || {}).length + ":" + Object.keys(S.cvocab || {}).length;
+  if (JAR && JARK === key) return JAR; JARK = key;
+  const W = new Map(), SF = new Map(), T = new Map(); // T: piece of a sentence → how it is read (for sentences we have never seen whole)
+  const tok = f => { for (const c of String(f).split(/\s+/)) { const pl = furiPlain(c).replace(/[。、？！?!.,「」『』]/g, ""), rd = c.replace(/([\u3400-\u9fff々〆ヶ]+)\[([^\]]+)\]/g, "$2").replace(/[。、？！?!.,「」『』]/g, ""); if (pl && rd && !JA_KANJI.test(rd) && !T.has(pl)) T.set(pl, rd); } };
+  const words = [...wordsOf(Object.values(S.lessons || {}).filter(l => lvLang(l.hsk) === "ja")), ...wordsOf(Object.values(S.cvocab || {}))];
+  for (const w of words){ const h = String(w.h || "").trim(), k = String(w.k || "").trim(); const r = String(w.p || "").trim() || (k ? knRomaji(k) : (!JA_KANJI.test(h) ? knRomaji(h) : ""));
+    if (!r) continue; if (h && !W.has(h)) W.set(h, r); if (k && !W.has(k)) W.set(k, r);
+    if (h && !T.has(h) && (k || !JA_KANJI.test(h))) T.set(h, k || h);
+    for (const x of w.ex || []) if (x.f){ tok(x.f); const pl = String(x.zh || furiPlain(x.f)).replace(/\s/g, ""); if (pl && !SF.has(pl)) SF.set(pl, x.f); } }
+  const scan = o => { if (!o || typeof o !== "object") return; if (Array.isArray(o)){ o.forEach(scan); return; }
+    if (typeof o.f === "string" && o.f.trim()){ tok(o.f); const pl = String(o.zh || furiPlain(o.f)).replace(/\s/g, ""); if (pl && !SF.has(pl)) SF.set(pl, o.f); }
+    for (const v of Object.values(o)) if (v && typeof v === "object") scan(v); };
+  for (const g of Object.values(S.grammar || {})) if (lvLang(g.hsk) === "ja") scan(g);
+  T.mx = Math.max(1, ...[...T.keys()].map(k => k.length));
+  JAR = {W, SF, T}; return JAR;
+}
+function jaRomaFor(text){
+  const t = String(text || "").trim(); if (!t || t.length > 80 || !/[぀-ヿ㐀-鿿]/.test(t)) return "";
+  const {W, SF, T} = jaRomaMaps(); if (W.has(t)) return W.get(t);
+  const key = t.replace(/\s/g, ""); if (SF.has(key)) return jaSentRomaji(SF.get(key));
+  // a new sentence: cut it into pieces we know (words, particles, endings from the lesson sentences), longest first
+  const F = jaFuriMap(), out = []; let i = 0;
+  while (i < key.length){
+    let L = Math.min(T.mx, key.length - i), hit = "";
+    for (; L > 0; L--){ const c = key.substr(i, L); if (T.has(c)){ hit = T.get(c); break; } if (L > 1 && F.M.has(c)){ hit = F.M.get(c).map(([b, k]) => k || b).join(""); break; } }
+    if (L > 0){ out.push(hit); i += L; } else { const c = key[i]; if (JA_KANJI.test(c)) return ""; // a kanji we have no reading for: better nothing than a wrong romaji
+      if (/[。、？！?!.,]/.test(c) || !out.length) out.push(c); else out[out.length - 1] += c; i++; }
+  }
+  const r = out.join(" ").replace(/ ([。、？！?!.,])/g, "$1").trim();
+  return out.length > 1 || /[。、？！]/.test(r) ? jaSentRomaji(r) : knRomaji(r);
+}
+const JA_ROMA_SKIP = ".jrom,.nojrom,script,style,textarea,input,select,option,rt,.eyebrow,.glyph,.pill,.chip,.verdict,.small";
+function jaRomaBox(root){
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), targets = new Set();
+  for (let n; (n = tw.nextNode());){ if (!/[぀-ヿ㐀-鿿]/.test(n.nodeValue)) continue; const p = n.parentElement; if (!p || p.closest(JA_ROMA_SKIP)) continue;
+    targets.add(p.closest(".sent,.qzh") || p.closest("button,.wchip,.hanzi,.qt") || p); }
+  for (const el of targets){
+    if (el.querySelector(".jrom") || (el.querySelector(".blank") && !S.ex?.done)) continue;
+    const text = el.textContent; if (/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(text) || /[＿_]/.test(text)) continue; // mixed with Ukrainian, or a gap that would give the answer away
+    const r = jaRomaFor(text); if (!r) continue;
+    const sp = document.createElement("span"); sp.className = "jrom"; sp.textContent = r; el.appendChild(sp);
+  }
+}
+// called after every render: exercises that test the reading itself keep it hidden until the answer
+function jaHelp(){
+  if (LANG_CUR !== "ja") return; const app = $("#app"); if (!app) return;
+  const e = S.ex, q = e && Array.isArray(e.qs) ? e.qs[e.i] : null;
+  const test = !!(e && e.running && !e.finished && !e.done && (EX_NOPY_TYPES.has(e.type) || (q && EX_NOPY_SHOW.has(q.show))));
+  if (test) return;
+  const exOn = !!(e && e.running && !e.finished && (S.view.tab === "ex" || S.view.name === "exlab"));
+  if (exOn) app.querySelectorAll(".quiz").forEach(z => { if (z.closest(".knq,.hgq")) return; z.classList.add("furiok"); jaRomaBox(z); });
+  if (S.gdrill) app.querySelectorAll(".dq").forEach(jaRomaBox);
+}
+const jaTogs = () => LANG_CUR !== "ja" ? "" : `<button class="chip pytog" data-act="pyToggle" aria-pressed="${pyOn()}">Aa Ромадзі: ${pyOn() ? "увімк." : "вимк."}</button><button class="chip pytog" data-act="furiToggleR" aria-pressed="${furiOn()}">ふ Фурігана: ${furiOn() ? "увімк." : "вимк."}</button>`;
+
 // ---- Kana section ---------------------------------------------------
 const KN_SECS = [["intro","Як читати"],["hira","Хірагана"],["kata","Катакана"],["dak","Дакутен"],["yoon","Злиті склади"],["rules","Правила"],["quiz","Вправи"]];
 const KN_SECS_EN = {intro: "How to read", hira: "Hiragana", kata: "Katakana", dak: "Dakuten", yoon: "Combined sounds", rules: "Rules", quiz: "Exercises"};
@@ -6570,6 +6630,7 @@ function exView(){
   if (!e || e.key !== ctx.key || !e.running || e.finished) return html;
   const q = Array.isArray(e.qs) ? e.qs[e.i] : null;
   if (EX_NOPY_TYPES.has(e.type) || (q && EX_NOPY_SHOW.has(q.show))) return html;
+  if (LANG_CUR === "ja") return `<div class="pyrow">${jaTogs()}</div>` + html;
   return `<div class="pyrow">${pyToggle(ctx.level)}</div>` + pyMaybe(ctx.level, html);
 }
 function exView0(){
@@ -7010,7 +7071,7 @@ function grammarView(){
   const ctx = currentCtx();
   if (S.gram && S.grammar[S.gram.id]) return grammarPage(S.grammar[S.gram.id], false);
   if (S.gmode === "drill"){
-    if (S.gdrill) return (PY_LEVELS.has(ctx.level) ? `<div class="pyrow">${pyToggle(ctx.level)}</div>` : "") + pyMaybe(ctx.level, drillPlay());
+    if (S.gdrill) return (LANG_CUR === "ja" ? `<div class="pyrow">${jaTogs()}</div>` : PY_LEVELS.has(ctx.level) ? `<div class="pyrow">${pyToggle(ctx.level)}</div>` : "") + pyMaybe(ctx.level, drillPlay());
     return `<div class="stack" style="gap:10px">${levelBar(ctx, "grammar")}<div class="row" style="gap:10px;align-items:center">${gramSwitch()}${pyToggle(ctx.level)}</div></div>` + (ctx.grammar.length ? pyMaybe(ctx.level, drillMenu(ctx)) : emptyBox("语", "Граматика ще не додана", "Вправи з'являться тут, щойно викладачка відкриє теми."));
   }
   const list = ctx.grammar.filter(g => g.hsk === ctx.level);
@@ -7688,6 +7749,7 @@ const ACT = {
   rkAns(k){ rkAnswer(+k); },
   rkNext(){ const q = S.rk?.quiz; if (!q) return; q.i++; q.ans = null; render(); window.scrollTo?.(0, Math.min(window.scrollY, 200)); },
   knNext(){ const q = S.kn?.quiz; if (!q) return; q.i++; q.ans = null; const x = q.qs[q.i]; if (x?.listen) speak(x.say); render(); window.scrollTo?.(0, Math.min(window.scrollY, 200)); },
+  furiToggleR(){ ACT.furiToggle(); render(); },
   furiToggle(){ try { localStorage.setItem("asianish.furi", furiOn() ? "0" : "1"); } catch(e){} furiSync(); toast(i18nOn() ? (furiOn() ? "Furigana on" : "Furigana hidden everywhere") : (furiOn() ? "Фурігану увімкнено" : "Фурігану вимкнено всюди")); },
   hgNext(){ const q = S.hg?.quiz; if (!q) return; q.i++; q.ans = null; const x = q.qs[q.i]; if (x?.listen) speak(x.say); render(); window.scrollTo?.(0, Math.min(window.scrollY, 200)); },
   txAns(arg){ const [qi, oi] = String(arg).split("|").map(Number); txAnswer(qi, oi); },
