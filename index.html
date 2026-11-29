@@ -1966,7 +1966,7 @@ function onData(){
   if (S.phase === "loading" && Object.values(S.loaded).every(Boolean)){ S.phase = "ready"; render(); achInit(); setTimeout(autoLinkTeachers, 1500); return; }
   if (S.phase !== "ready") return;
   achInit();
-  if (STICKY.has(currentStickyKey()) || S.modal || (S.ex && S.ex.running && !S.ex.finished)) { renderWho(); return; }
+  if (STICKY.has(currentStickyKey()) || S.modal || (S.ex && S.ex.running && !S.ex.finished) || tyBusy()) { renderWho(); return; }
   render();
 }
 function currentStickyKey(){
@@ -2100,12 +2100,45 @@ function renderWho(){
   if (S.me){ const c = classOf(S.me); w.innerHTML = `<span style="min-width:0;display:flex;flex-direction:column;align-items:flex-end"><strong>${esc(dispName(S.me))}</strong><span>${esc(c ? c.name : "Без групи")}</span></span>`; return; }
   w.innerHTML = "";
 }
+// ---- keep what a person is typing when the page re-renders (live data from other users arrives all the time;
+// on tablets and phones this used to wipe a half-written homework or comment)
+const TYPED = new Map();
+const tyText = el => !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && /^(text|search|email|url|tel|number|date|time|)$/.test(el.getAttribute("type") || "")));
+const tyKey = el => { const k = el.id || el.name; if (!k) return ""; const f = el.closest("form"); return (f?.dataset.form || "") + "|" + k; };
+document.addEventListener("input", e => { const el = e.target; if (!tyText(el) || !el.closest("#app")) return; const k = tyKey(el); if (k) TYPED.set(k, {v: el.value, base: el.defaultValue}); }, true);
+document.addEventListener("submit", e => { const n = e.target?.dataset?.form; if (!n) return; for (const k of [...TYPED.keys()]) if (k.startsWith(n + "|")) TYPED.delete(k); }, true);
+function tySnap(){
+  const ae = document.activeElement, app = $("#app");
+  if (!app || !ae || !tyText(ae) || !app.contains(ae)) return null;
+  let a = null, b = null; try { a = ae.selectionStart; b = ae.selectionEnd; } catch(_){}
+  return {k: tyKey(ae), a, b, top: ae.scrollTop};
+}
+function tyRestore(snap){
+  const app = $("#app"); if (!app) return;
+  const seen = new Set();
+  app.querySelectorAll("textarea, input").forEach(el => {
+    if (!tyText(el)) return; const k = tyKey(el); if (!k) return; seen.add(k);
+    const t = TYPED.get(k); if (!t) return;
+    if (el.defaultValue === t.base && el.value !== t.v) el.value = t.v; // the screen did not change this field itself: give the typed text back
+    else if (el.defaultValue !== t.base) TYPED.delete(k);
+  });
+  for (const k of [...TYPED.keys()]) if (!seen.has(k)) TYPED.delete(k);
+  if (snap && snap.k){
+    const el = [...app.querySelectorAll("textarea, input")].find(x => tyText(x) && tyKey(x) === snap.k);
+    if (el && document.activeElement !== el){ try { el.focus({preventScroll: true}); if (snap.a != null) el.setSelectionRange(snap.a, snap.b); el.scrollTop = snap.top; } catch(_){} }
+  }
+}
+// someone is typing in a form right now: live updates should not rebuild the page under their fingers
+function tyBusy(){
+  if (S.hwEdit) return true;
+  const ae = document.activeElement; return !!(ae && tyText(ae) && ae.closest("#app form"));
+}
 function render(){
   if (!window.ASIANISH_STARTED) return;
   setLangCur(langNow());
   locAll();
   renderWho();
-  const app = $("#app"); let html;
+  const app = $("#app"); let html; const tySnapNow = tySnap();
   if (S.phase === "loading") html = `<div class="loading"><span class="han">学</span>Завантаження платформи…</div>`;
   else if (S.phase === "offline") html = offlineView();
   else if (S.phase === "parent") html = parentView();
@@ -2113,6 +2146,7 @@ function render(){
   else if (!S.me) html = registerView();
   else html = studentView();
   app.innerHTML = html;
+  tyRestore(tySnapNow);
   renderModal();
   fillNames();
   hwAfterRender();
