@@ -695,7 +695,7 @@ b,strong{font-family:var(--f-ui);font-weight:600}
 @media (max-width:560px){.wm{white-space:nowrap}.who>span>span{display:none}.who strong{max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}}
 @media (max-width:430px){.wm{font-size:.82rem;letter-spacing:.06em}.wm b{display:none}.who strong{max-width:26vw}.bar{gap:8px}}
 .pyall:empty{display:none}
-.mylangsw{display:inline-flex;align-items:center;padding:3px;border-radius:999px;border:1px solid var(--gold);background:rgba(255,255,255,.06);cursor:pointer;font:inherit;gap:2px;flex:none}
+.langsw{display:inline-flex;align-items:center;padding:3px;border-radius:999px;border:1px solid var(--gold);background:rgba(255,255,255,.06);cursor:pointer;font:inherit;gap:2px;flex:none}
 .langsw span{padding:4px 9px;border-radius:999px;font-size:.78rem;font-weight:800;letter-spacing:.06em;color:var(--band-fg,#F8F5EF);opacity:.75}
 .langsw span.on{background:var(--gold);color:#17302A;opacity:1}.langsw[hidden]{display:none}
 @media (max-width:430px){.langsw span{padding:3px 6px;font-size:.7rem}.bar:has(.who:not(:empty)) .wm{display:none}.who strong{max-width:24vw}header.band .hdr-r{gap:6px}}
@@ -778,6 +778,8 @@ button.hwtask:hover{border-color:var(--gold)}.hwtask.static{cursor:default}.hwta
 .txh{font-family:var(--f-han);font-size:2.2rem;line-height:1.9;margin:0}
 .txbody{display:flex;flex-direction:column;padding:6px 18px}
 .txs{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed var(--line)}.txs:last-child{border-bottom:0}.txs .iconbtn{margin-top:10px;flex:none}
+.mtmode{display:flex;flex-wrap:wrap;gap:6px}.mtmode label{cursor:pointer}.mtmode input{position:absolute;opacity:0;pointer-events:none}.mtmode span{display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(35,72,63,.18);font-weight:600;font-size:.92rem}.mtmode input:checked+span{background:var(--green, #23483F);color:#fff;border-color:transparent}.mtmode input:focus-visible+span{outline:2px solid var(--gold, #C9A15D);outline-offset:2px}.matform:has(input[name=mode][value=words]:checked) .mt-urlf,.matform:has(input[name=mode][value=words]:checked) .mt-typef{display:none}.matform:has(input[name=mode][value=link]:checked) .mt-wordsnote{display:none}
+.cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
 .mylangsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mylangsw .seg button .han{margin-right:6px}.mylangs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mylangs li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.mylangs .han{font-size:1.5rem;width:1.6em;text-align:center}.mylangs .mlt{flex:1;display:flex;flex-direction:column;min-width:0}
 .txcol{flex:1;min-width:0}.txzh{font-family:var(--f-han);font-size:1.45rem;line-height:2.25;overflow-wrap:anywhere}.txzh[data-act]{cursor:pointer}.txzh[data-act]:hover{color:var(--gold-ink)}
 .txzh ruby rt{font-size:.5em}.txzh .nb,.txh .nb{white-space:nowrap}.txwho{color:var(--gold-ink)}
@@ -1703,7 +1705,7 @@ function wordsOf(lessons){ const out = []; for (const l of lessons) for (const w
 const allWords = () => wordsOf(lessonsSorted());
 // "Лексика з уроків": words a teacher adds after a class session, visible only to that group / student
 const cvOf = classId => classId ? Object.values(S.cvocab).filter(d => d.classId === classId).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.updatedAt || 0) - (a.updatedAt || 0)) : [];
-const cvLesson = d => ({id: d.id, title: d.title || "Заняття", hsk: "", words: d.words || [], cv: true, date: d.date || ""});
+const cvLesson = d => ({id: d.id, title: d.title || "Заняття", hsk: "", words: d.words || [], cv: true, date: d.date || "", links: Array.isArray(d.links) ? d.links : [], note: d.note || "", mat: !!d.matId});
 // "Банка слів": a student's own list. Own words (id "own…") never earn points or count as mastered.
 const isOwn = id => String(id).startsWith("own");
 const bankOwn = () => (S.me?.bankOwn || []).map(w => ({...w, lid: "own", lt: w.src === "dict" ? "Зі словника" : "Моє слово", hsk: "", own: true}));
@@ -2336,7 +2338,7 @@ function teacherView(){
   return teacherHome(S.teachers[myTeacherId()]);
 }
 // ---------- «Матеріали» — teacher library of links, in level folders, by format (staff only)
-const MAT_TYPES = [["pres", "Презентації", "📊"], ["game", "Ігри та інтерактив", "🎲"], ["video", "Відео", "🎬"], ["audio", "Аудіо", "🎧"], ["print", "Роздруківки", "📄"], ["board", "Дошки Miro", "🧩"], ["img", "Картинки", "🖼"], ["other", "Інше", "📎"]];
+const MAT_TYPES = [["vocab", "Слова", "📝"], ["pres", "Презентації", "📊"], ["game", "Ігри та інтерактив", "🎲"], ["video", "Відео", "🎬"], ["audio", "Аудіо", "🎧"], ["print", "Роздруківки", "📄"], ["board", "Дошки Miro", "🧩"], ["img", "Картинки", "🖼"], ["other", "Інше", "📎"]];
 const matTypeOf = t => MAT_TYPES.find(x => x[0] === t) || MAT_TYPES[MAT_TYPES.length - 1];
 function guessType(url){
   const h = hostOf(url);
@@ -2361,12 +2363,13 @@ function matView(){
   list.sort((a, b) => f.sort === "az" ? String(a.title).localeCompare(b.title, "uk") : f.sort === "lesson" ? String(a.lesson || "яяя").localeCompare(b.lesson || "яяя", "uk", {numeric: true}) : (b.createdAt || 0) - (a.createdAt || 0));
   const tn = m => S.teachers[m.teacherId]?.name || "";
   const href = m => m.kind === "file" ? "/_blob/" + m.assetId : m.url;
+  const shareLbl = m => { const ids = (m.shareTo || []).filter(id => S.classes[id]); if (!ids.length) return ""; const all = matShareTargets().map(c => c.id); return ids.length === all.length && all.length > 1 ? "відкрито всім студентам" : ids.length === 1 ? "відкрито: " + (S.classes[ids[0]].name || "1 група") : `відкрито: ${ids.length} ${plural(ids.length, "група", "групи", "груп")}`; };
   const row = m => `<div class="mat">
       <span class="mat-ic">${matTypeOf(m.type)[2]}</span>
-      <span class="mat-t"><a href="${esc(href(m))}" target="_blank" rel="noopener noreferrer"><b>${esc(m.title)}</b></a>
-        <span class="small muted">${[!f.hsk && m.hsk ? lvName(m.hsk) : "", m.lesson, hostOf(m.url), admin ? tn(m) : ""].filter(Boolean).map(esc).join(" · ")}</span>
-        ${m.note ? `<span class="small">${esc(m.note)}</span>` : ""}</span>
-      <span class="acts"><a class="btn sm" href="${esc(href(m))}" target="_blank" rel="noopener noreferrer">Відкрити ↗</a>${admin || m.createdBy === S.uid ? `<button class="btn sm ghost" data-act="matDel" data-arg="${esc(m.id)}" aria-label="Видалити">✕</button>` : ""}</span>
+      <span class="mat-t">${href(m) ? `<a href="${esc(href(m))}" target="_blank" rel="noopener noreferrer"><b>${esc(m.title)}</b></a>` : `<b>${esc(m.title)}</b>`}
+        <span class="small muted">${[!f.hsk && m.hsk ? lvName(m.hsk) : "", m.lesson, hostOf(m.url), (m.words || []).length ? `${m.words.length} ${plural(m.words.length, "слово", "слова", "слів")}` : "", admin ? tn(m) : ""].filter(Boolean).map(esc).join(" · ")}</span>
+        ${m.note ? `<span class="small">${esc(m.note)}</span>` : ""}${shareLbl(m) ? `<span class="small" style="color:var(--ok, #2f7a55);font-weight:600">✓ ${esc(shareLbl(m))}</span>` : ""}</span>
+      <span class="acts">${href(m) ? `<a class="btn sm" href="${esc(href(m))}" target="_blank" rel="noopener noreferrer">Відкрити ↗</a>` : ""}${admin || m.createdBy === S.uid ? `${(m.mode && m.mode !== "link") || (m.words || []).length ? `<button class="btn sm" data-act="matWords" data-arg="${esc(m.id)}">${(m.words || []).length ? "Слова (" + m.words.length + ")" : "+ Слова"}</button>` : ""}<button class="btn sm primary" data-act="matShare" data-arg="${esc(m.id)}">Поділитися</button>` : ""}${admin || m.createdBy === S.uid ? `<button class="btn sm ghost" data-act="matDel" data-arg="${esc(m.id)}" aria-label="Видалити">✕</button>` : ""}</span>
     </div>`;
   const cnt = (arr, k, v) => arr.filter(m => k(m) === v).length;
   const folderBar = `<div class="matfolders" role="tablist" aria-label="Папки за рівнями">${folders.map(([v, n]) => { const c = v ? cnt(all, lvKey, v) : all.length; return `<button class="mfold" role="tab" aria-selected="${f.hsk === v}" data-act="matFolder" data-arg="${v}"><span class="mf-ic">${f.hsk === v ? "📂" : "📁"}</span>${n}<span class="c">${c}</span></button>`; }).join("")}</div>`;
@@ -2376,19 +2379,25 @@ function matView(){
     : list.map(row).join("");
   const e = S.matNew, folderName = f.hsk && f.hsk !== "none" ? lvName(f.hsk) : f.hsk === "none" ? "Без рівня" : "";
   return `<div class="stack">${backCrumb("Матеріали")}
-    <div><h1 class="pt">Матеріали</h1><p class="muted" style="max-width:66ch">Посилання на ваші дошки Miro, дизайни Canva, папки Google Drive, відео й ігри — розкладені по папках-рівнях і форматах. ${admin ? "Тут матеріали всіх викладачів. Кожен викладач бачить лише ті, які додав сам." : "Ці матеріали бачите лише ви (і адміністраторка школи). Інші викладачі їх не бачать."}</p></div>
+    <div><h1 class="pt">Матеріали</h1><p class="muted" style="max-width:66ch">Посилання на ваші дошки Miro, дизайни Canva, папки Google Drive, відео й ігри — розкладені по папках-рівнях і форматах. До матеріалу можна додати слова, а кнопкою «Поділитися» відкрити його всім своїм студентам, окремим групам чи індивідуальним учням — вони побачать його в «Лексиці з уроків». ${admin ? "Тут матеріали всіх викладачів. Кожен викладач бачить лише ті, які додав сам." : "Ці матеріали бачите лише ви (і адміністраторка школи). Інші викладачі їх не бачать."}</p></div>
     ${folderBar}
     <div class="two">
-      ${allL() ? `<div class="panel stack" style="gap:10px"><h3>Додати посилання</h3><p class="small muted" style="margin:0">Тут зібрані матеріали всіх мов. Щоб додати новий, відкрийте потрібну мову — він ляже в її папки.</p><div class="row" style="gap:8px;flex-wrap:wrap">${["zh", "ko", "ja"].map(l => `<button class="btn sm" data-act="allOpen" data-arg="${l}:materials">${SPACES[l].seal} ${SPACES[l].name}</button>`).join("")}</div></div>` : `<form class="panel form" data-form="matAdd">
-        <h3>Додати посилання${folderName ? ` у «${esc(folderName)}»` : ""}</h3>
-        <div class="field"><label for="mt-url">Посилання</label><input class="input" type="url" id="mt-url" name="url" required placeholder="https://miro.com/… · canva.com/… · drive.google.com/…" data-mt="url"></div>
+      ${allL() ? `<div class="panel stack" style="gap:10px"><h3>Додати посилання</h3><p class="small muted" style="margin:0">Тут зібрані матеріали всіх мов. Щоб додати новий, відкрийте потрібну мову — він ляже в її папки.</p><div class="row" style="gap:8px;flex-wrap:wrap">${["zh", "ko", "ja"].map(l => `<button class="btn sm" data-act="allOpen" data-arg="${l}:materials">${SPACES[l].seal} ${SPACES[l].name}</button>`).join("")}</div></div>` : `<form class="panel form matform" data-form="matAdd">
+        <h3>Додати матеріал${folderName ? ` у «${esc(folderName)}»` : ""}</h3>
+        <div class="field"><span class="lbl" style="font-weight:600">Що додаємо</span><div class="mtmode" role="radiogroup" aria-label="Що додаємо">
+          <label><input type="radio" name="mode" value="link" checked><span>🔗 Посилання</span></label>
+          <label><input type="radio" name="mode" value="words"><span>📝 Слова</span></label>
+          <label><input type="radio" name="mode" value="both"><span>🔗 + 📝 Посилання й слова</span></label>
+        </div></div>
+        <div class="field mt-urlf"><label for="mt-url">Посилання</label><input class="input" type="url" id="mt-url" name="url" placeholder="https://miro.com/… · canva.com/… · drive.google.com/…" data-mt="url"></div>
         <div class="field"><label for="mt-title">Назва</label><input class="input" id="mt-title" name="title" placeholder="Напр.: Гра на слова уроку 5"></div>
         <div class="grid2">
           <div class="field"><label for="mt-hsk">Папка (рівень)</label><select class="input" id="mt-hsk" name="hsk"><option value="">Без рівня</option>${HSK.map(h => `<option value="${h}" ${(f.hsk === h) ? "selected" : ""}>${lvName(h)}</option>`).join("")}</select></div>
-          <div class="field"><label for="mt-type">Формат</label><select class="input" id="mt-type" name="type">${MAT_TYPES.map(([v, n]) => `<option value="${v}" ${(e.type || f.type) === v ? "selected" : ""}>${n}</option>`).join("")}</select><span class="hint">Визначається сам за посиланням — можна змінити.</span></div>
+          <div class="field mt-typef"><label for="mt-type">Формат</label><select class="input" id="mt-type" name="type">${MAT_TYPES.filter(t => t[0] !== "vocab").map(([v, n]) => `<option value="${v}" ${(e.type || f.type) === v ? "selected" : ""}>${n}</option>`).join("")}</select><span class="hint">Визначається сам за посиланням — можна змінити.</span></div>
         </div>
         <div class="field"><label for="mt-lesson">Урок або тема</label><input class="input" id="mt-lesson" name="lesson" placeholder="Урок 5 · 第一次去中国朋友家"></div>
         <div class="field"><label for="mt-note">Примітка</label><input class="input" id="mt-note" name="note" placeholder="необов'язково"></div>
+        <p class="small muted mt-wordsnote" style="margin:0">Після натискання «Додати» відкриється редактор слів: вручну, списком, з фото підручника або з ШІ.</p>
         <p class="err" id="mt-err" hidden></p>
         <button class="btn primary" type="submit">Додати</button>
       </form>`}
@@ -2402,6 +2411,46 @@ function matView(){
     <section class="stack" style="gap:8px"><div class="sh" style="margin:0"><h2>${f.hsk ? "📂 " + esc(folderName) : "Усі матеріали"}</h2><span class="small muted">Знайдено: ${list.length}</span></div>
       ${list.length ? grouped : emptyBox("材", f.hsk || f.type ? "У цій папці поки порожньо" : "Матеріалів поки немає", "Додайте перше посилання — воно з'явиться тут.")}</section>
   </div>`;
+}
+// ---- sharing a material with students: a copy goes into «Лексика з уроків» of every chosen group or individual student
+const matCvId = (mid, cid) => "MS" + mid + "_" + cid;
+const matShareTargets = () => S.role === "admin" ? classesSorted() : classesOf(myTeacherId());
+function matCvBody(m, cid){
+  const c = S.classes[cid], u = hwSafeUrl(m.url);
+  const body = {classId: cid, teacherId: c?.teacherId || "", title: m.title || "Матеріал", date: today(), words: m.words || [], matId: m.id, updatedAt: Date.now(), updatedBy: S.uid || ""};
+  if (u) body.links = [{t: m.title || hostOf(u), u, type: m.type || "other"}];
+  if (m.note) body.note = m.note;
+  return body;
+}
+// re-sends a material to the groups it is already open for (after its words change); returns how many were updated
+async function matPush(m){
+  let n = 0;
+  for (const cid of (m.shareTo || [])) if (S.classes[cid]){ const old = S.cvocab[matCvId(m.id, cid)]; await S.db.doc("cvocab/" + matCvId(m.id, cid)).set({...matCvBody(m, cid), date: old?.date || today()}); n++; }
+  return n;
+}
+function openMatWords(id){
+  const m = S.materials[id]; if (!m) return;
+  S.edit = {kind: "mat", id, classId: "", title: m.title || "", date: today(), hsk: m.hsk || HSK[0], order: 0, sub: "", hidden: false,
+    words: (m.words || []).map(normWord), bulk: "", busy: "", msg: "", back: {...clone(S.view)}};
+  if (!S.edit.words.length) S.edit.words.push(blankWord());
+  S.view = {name: "edit", tid: S.view.tid}; render(); window.scrollTo(0, 0);
+}
+function matShareHtml(md){
+  const m = S.materials[md.id]; if (!m) return "";
+  const ts = matShareTargets(), sel = new Set(md.sel), groups = ts.filter(c => c.kind !== "individual"), solo = ts.filter(c => c.kind === "individual");
+  const nst = c => Object.values(S.students).filter(st => st.classId === c.id).length;
+  const box = c => `<label class="check msrow"><input type="checkbox" name="cls" value="${esc(c.id)}" ${sel.has(c.id) ? "checked" : ""} data-chg="msOne"> <span><b>${esc(c.name)}</b> <span class="small muted">${esc(lvName(c.course || HSK[0]))}${c.kind === "individual" ? "" : ` · ${nst(c)} ${plural(nst(c), "студент", "студенти", "студентів")}`}${S.role === "admin" && S.teachers[c.teacherId] ? " · " + esc(S.teachers[c.teacherId].name) : ""}</span></span></label>`;
+  const nothing = !(m.words || []).length && !hwSafeUrl(m.url);
+  return `<form class="mbox form" data-form="matShare" style="max-width:560px">
+    <h2>Поділитися матеріалом</h2>
+    <p class="small muted" style="margin:0">«${esc(m.title)}»${(m.words || []).length ? ` · ${m.words.length} ${plural(m.words.length, "слово", "слова", "слів")}` : ""}${hwSafeUrl(m.url) ? " · посилання" : ""}. Обрані студенти побачать його у своєму розділі «Лексика з уроків»${(m.words || []).length ? " і зможуть вчити слова картками та вправами" : ""}.</p>
+    ${nothing ? `<div class="note"><span>ℹ️</span><span>У матеріалі ще немає ні посилання, ні слів. Спочатку додайте слова.</span></div>` : ""}
+    ${ts.length ? `<label class="check msrow msall"><input type="checkbox" data-chg="msAll" ${ts.length && ts.every(c => sel.has(c.id)) ? "checked" : ""}> <b>${S.role === "admin" ? "Усім групам і учням цієї мови" : "Усім моїм студентам"}</b> <span class="small muted">(${ts.length})</span></label>
+    <div class="mslist">${groups.length ? `<div class="small muted" style="font-weight:600">Групи</div>${groups.map(box).join("")}` : ""}${solo.length ? `<div class="small muted" style="font-weight:600;margin-top:6px">Індивідуальні учні</div>${solo.map(box).join("")}` : ""}</div>`
+      : `<p class="muted">У вас ще немає груп чи учнів.</p>`}
+    <span class="hint">Якщо зняти галочку, група чи учень більше не бачитимуть цей матеріал. Бали й прогрес студентів не зміняться.</span>
+    <div class="row"><button class="btn primary" type="submit" ${nothing ? "disabled" : ""}>Поділитися</button><button class="btn ghost" type="button" data-act="closeModal">Скасувати</button></div>
+  </form>`;
 }
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch(e){ return ""; } };
 
@@ -3183,7 +3232,7 @@ function classOverview(c){
 const canAddLevelLessons = () => S.role === "admin";
 function classCv(c){
   const list = cvOf(c.id), solo = c.kind === "individual";
-  const rows = list.map(d => `<tr><td><b>${esc(d.title || "Заняття")}</b>${editedBy(d)}</td><td>${d.date ? fmtDate(d.date) : "—"}</td><td class="n">${(d.words || []).length}</td>
+  const rows = list.map(d => `<tr><td><b>${esc(d.title || "Заняття")}</b>${d.matId ? ` <span class="pill soft">📎 з матеріалів${(d.links || []).length ? " · посилання" : ""}</span>` : ""}${editedBy(d)}</td><td>${d.date ? fmtDate(d.date) : "—"}</td><td class="n">${(d.words || []).length}</td>
     <td style="text-align:right"><button class="btn sm ghost" data-act="deckTab" data-arg="cv:${esc(d.id)}">Картки</button><button class="btn sm" data-act="editCv" data-arg="${esc(d.id)}">Редагувати</button></td></tr>`).join("");
   return `<div class="spread"><p class="muted" style="max-width:62ch">Лексика з ваших занять. ${solo ? "Ці слова бачить лише цей учень" : "Ці слова бачать лише студенти цієї групи"} у розділі «Лексика з уроків» і можуть вчити їх картками та вправами.</p>
       <button class="btn primary sm" data-act="editCv" data-arg="">+ Слова з заняття</button></div>
@@ -3301,8 +3350,11 @@ function editorView(){
     </div>`).join("")}</div>
   </div>`).join("");
   return `<div class="stack">
-    <div class="crumb"><button class="link" data-act="edCancel">← Назад</button><span>/</span><span>${e.kind === "cv" ? "Лексика з заняття · " + esc(S.classes[e.classId]?.name || "") : e.id ? "Редагування уроку" : "Новий урок"}</span></div>
-    ${e.kind === "cv" ? `<div class="panel form">
+    <div class="crumb"><button class="link" data-act="edCancel">← Назад</button><span>/</span><span>${e.kind === "mat" ? "Матеріали · слова до «" + esc(e.title) + "»" : e.kind === "cv" ? "Лексика з заняття · " + esc(S.classes[e.classId]?.name || "") : e.id ? "Редагування уроку" : "Новий урок"}</span></div>
+    ${e.kind === "mat" ? `<div class="panel form">
+      <div class="field"><label for="ed-title">Назва матеріалу</label><input class="input" id="ed-title" data-ef="title" value="${esc(e.title)}"></div>
+      <p class="small muted">Слова зберігаються разом із матеріалом. Щоб студенти побачили їх у «Лексиці з уроків», натисніть у матеріалах «Поділитися» й оберіть групи чи учнів.${(S.materials[e.id]?.shareTo || []).length ? " <b>Цей матеріал уже відкрито студентам — після збереження вони одразу побачать нові слова.</b>" : ""}</p>
+    </div>` : e.kind === "cv" ? `<div class="panel form">
       <div class="grid2">
         <div class="field"><label for="ed-title">Назва</label><input class="input" id="ed-title" data-ef="title" value="${esc(e.title)}"></div>
         <div class="field"><label for="ed-date">Дата заняття</label><input class="input" id="ed-date" type="date" data-ef="date" value="${esc(e.date)}"></div>
@@ -3344,8 +3396,8 @@ function editorView(){
       </div>
     </div>
 
-    <div class="row"><button class="btn primary" data-act="edSave" ${e.busy ? "disabled" : ""}>${e.id ? "Зберегти зміни" : "Створити урок"}</button><button class="btn ghost" data-act="edCancel">Скасувати</button>
-      ${e.id && (e.kind === "cv" || canAddLevelLessons()) ? `<span style="flex:1"></span><button class="btn danger" data-act="askDelLesson">${e.kind === "cv" ? "Видалити" : "Видалити урок"}</button>` : ""}</div>
+    <div class="row"><button class="btn primary" data-act="edSave" ${e.busy ? "disabled" : ""}>${e.kind === "mat" ? "Зберегти слова" : e.id ? "Зберегти зміни" : "Створити урок"}</button><button class="btn ghost" data-act="edCancel">Скасувати</button>
+      ${e.id && e.kind !== "mat" && (e.kind === "cv" || canAddLevelLessons()) ? `<span style="flex:1"></span><button class="btn danger" data-act="askDelLesson">${e.kind === "cv" ? "Видалити" : "Видалити урок"}</button>` : ""}</div>
   </div>`;
 }
 function parseBulk(text){
@@ -3406,10 +3458,23 @@ async function edSave(){
   const exOut = x => { const z = tr(x.zh); if (jaEd && /\[/.test(z)) return {zh: furiPlain(z), f: z, py: tr(x.py) || jaSentRomaji(z), uk: tr(x.uk)}; return {zh: z, py: tr(x.py) || (jaEd && z && !JA_KANJI.test(z) ? jaSentRomaji(z) : ""), uk: tr(x.uk)}; };
   const words = e.words.map(w => { const k = jaEd ? tr(w.k) : ""; return {id: w.id, h: tr(w.h), ...(k ? {k} : {}), p: tr(w.p) || (jaEd ? knRomaji(k || (JA_KANJI.test(tr(w.h)) ? "" : tr(w.h))) : ""), uk: tr(w.uk), ex: w.ex.map(exOut).filter(x => x.zh)}; }).filter(w => w.h);
   if (!e.title.trim()){ toast("Вкажіть назву уроку"); return; }
+  if (e.kind === "mat"){
+    const m = S.materials[e.id]; if (!m){ toast("Матеріал не знайдено"); return; }
+    const doc = {...m, title: e.title.trim(), words, updatedAt: Date.now()}; delete doc.id;
+    e.busy = "save"; render();
+    try {
+      await S.db.doc("materials/" + e.id).set(doc); S.materials[e.id] = {...doc, id: e.id};
+      const n = await matPush(S.materials[e.id]);
+      toast(n ? `Збережено · оновлено в ${n} ${plural(n, "групі", "групах", "групах")}` : "Слова збережено"); S.view = e.back; S.edit = null; render();
+    } catch(err){ e.busy = ""; e.msg = "Не вдалося зберегти. Спробуйте ще раз."; render(); }
+    return;
+  }
   if (e.kind === "cv"){
-    if (!words.length){ toast("Додайте хоча б одне слово"); return; }
-    const cls = S.classes[e.classId], cid = e.id || rid("C");
+    const cid = e.id || rid("C"), prev = e.id ? S.cvocab[e.id] : null, keepLinks = prev && Array.isArray(prev.links) && prev.links.length;
+    if (!words.length && !keepLinks){ toast("Додайте хоча б одне слово"); return; }
+    const cls = S.classes[e.classId];
     const body = {classId: e.classId, teacherId: cls?.teacherId || "", title: e.title.trim(), date: e.date || today(), words, updatedAt: Date.now(), updatedBy: S.uid || ""};
+    if (prev?.matId) body.matId = prev.matId; if (keepLinks) body.links = prev.links; if (prev?.note) body.note = prev.note;
     e.busy = "save"; render();
     try { await S.db.doc("cvocab/" + cid).set(body); toast(e.id ? "Збережено" : "Слова з заняття додано"); S.view = e.back; S.edit = null; render(); }
     catch(err){ e.busy = ""; e.msg = "Не вдалося зберегти: " + (err.code === "invalid_argument" ? "немає прав (потрібна роль Editor) або список завеликий." : "спробуйте ще раз."); render(); }
@@ -4830,7 +4895,7 @@ async function hwRecord(hid, tid, data){
 }
 // ---------- photos in homework: private storage, compressed in the browser, removed 60 days after the check ----------
 // keys: "s|hwId" — student's own answer; "t|hwId|sid" — teacher's check of one student; "h|hwId" — photos attached to the task itself (textbook pages)
-const HW_PH_MAX = {s: 5, t: 3, h: 6}, HW_PH_DAYS = 45, HW_V_MAX = {s: 3, t: 2}, HW_V_SEC = 180;
+const HW_PH_MAX = {s: 5, t: Infinity, h: Infinity}, HW_PH_DAYS = 45, HW_V_MAX = {s: 3, t: 2}, HW_V_SEC = 180;
 const phApi = () => window.ASIANISH_PHOTO || null;
 const phPend = k => (S.hwPend ||= {})[k] ||= [];
 const phDrop = k => (S.hwDrop ||= {})[k] ||= new Set();
@@ -4867,7 +4932,7 @@ function phField(k, saved){
   const kind = k[0], max = HW_PH_MAX[kind];
   return `<div class="field phfield">${phGallery(saved, k)}<div class="phg" data-phbox="${esc(k)}">${phPendHtml(k)}</div>
     <div class="row" style="gap:8px;align-items:center"><label class="btn sm phadd">📷 ${kind === "s" ? "Додати фото роботи" : kind === "h" ? "Додати фото чи скрін" : "Додати фото для учня"}<input type="file" accept="image/*" multiple data-phin="${esc(k)}" class="sr-only"></label>
-    <span class="hint">до ${max} фото · ${kind === "s" ? "зошит, письмова робота, прописи" : kind === "h" ? "сторінки підручника, скріни вправ — учні побачать їх у завданні" : "наприклад, виправлена робота"}</span></div></div>`;
+    <span class="hint">${isFinite(max) ? `до ${max} фото` : "скільки завгодно фото"} · ${kind === "s" ? "зошит, письмова робота, прописи" : kind === "h" ? "сторінки підручника, скріни вправ — учні побачать їх у завданні" : "наприклад, виправлена робота"}</span></div></div>`;
 }
 const phSavedOf = k => { const [kind, hid, sid] = k.split("|"); return (kind === "h" ? S.hwEdit?.photos : kind === "s" ? hwSub(hid, S.uid)?.photos : hwFb(hid, sid)?.photos) || []; };
 // ---------- voice messages: recorded in the browser, stored next to the photos (same rules, same 45-day removal) ----------
@@ -4923,7 +4988,7 @@ document.addEventListener("change", async e => {
     catch(_){ toast("Не вдалося відкрити фото. Спробуйте зробити знімок у форматі JPG"); }
     const box = document.querySelector(`[data-phbox="${CSS.escape(k)}"]`); if (box) box.innerHTML = phPendHtml(k);
   }
-  if (skipped) toast(`Можна додати до ${max} фото`);
+  if (skipped) toast(isFinite(max) && phCount(k) >= max ? `Можна додати до ${max} фото` : "Деякі файли не є фото");
 });
 // uploads new photos, returns the final list (or null on failure); dropped ones are removed after the save
 async function phCommit(k, prefix){
@@ -6481,15 +6546,20 @@ function wordRow(w, opts){
       ? (o.learn ? `<button class="btn sm gold" data-act="bankLearned" data-arg="${esc(w.id)}">✓ Вивчив</button>` : `<span class="pill gold">У банці</span>`)
       : `<button class="btn sm" data-act="bankAdd" data-arg="${esc(w.id)}" aria-label="Додати ${esc(w.h)} до банки слів">☆ До банки</button>`) : ""}</span></div>`;
 }
+function cvLinksHtml(links){
+  const ok = (links || []).map(x => ({...x, u: hwSafeUrl(x.u)})).filter(x => x.u); if (!ok.length) return "";
+  return `<div class="cvlinks">${ok.map(x => `<a class="btn" href="${esc(x.u)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">${matTypeOf(x.type)[2]}</span> ${esc(x.t || hostOf(x.u) || "Відкрити")} ↗</a>`).join("")}</div>`;
+}
 function cvStudentView(){
   const ctx = currentCtx(), all = wordsOf(ctx.cv), stu = !ctx.preview;
   if (!ctx.cv.length) return emptyBox("课", "Лексики з уроків поки немає", ctx.preview ? "Додайте слова з заняття на вкладці «Лексика з уроків»." : "Тут з'являться слова, які викладач додає після ваших занять.");
   return `<div class="spread"><p class="muted" style="max-width:60ch">Слова з ваших занять, які додав викладач. Повторюйте їх картками або вправами — окремо чи всі разом.</p>
-      <div class="row"><button class="btn primary" data-act="deckTab" data-arg="cv">Картки: усі (${all.length})</button><button class="btn" data-act="exSrc" data-arg="cv">Вправа з усіма</button></div></div>
+      ${all.length ? `<div class="row"><button class="btn primary" data-act="deckTab" data-arg="cv">Картки: усі (${all.length})</button><button class="btn" data-act="exSrc" data-arg="cv">Вправа з усіма</button></div>` : ""}</div>
     ${ctx.cv.map(l => `<section class="panel stack" style="gap:12px">
-      <div class="spread"><div><div class="eyebrow">${l.date ? fmtDate(l.date) : "Заняття"}</div><h3>${esc(l.title)}</h3></div>
-        <div class="row"><span class="small muted">${l.words.length} ${plural(l.words.length,"слово","слова","слів")}</span><button class="btn sm primary" data-act="deckTab" data-arg="cv:${esc(l.id)}">Картки</button><button class="btn sm" data-act="exSrc" data-arg="cv:${esc(l.id)}">Вправа</button></div></div>
-      <div class="wlist">${wordsOf([l]).map(w => wordRow(w, {bank: stu})).join("")}</div>
+      <div class="spread"><div><div class="eyebrow">${l.mat ? "📎 Матеріал від викладача" : ""}${l.mat && l.date ? " · " : ""}${l.date ? fmtDate(l.date) : l.mat ? "" : "Заняття"}</div><h3>${esc(l.title)}</h3>${l.note ? `<p class="small muted" style="margin:4px 0 0">${esc(l.note)}</p>` : ""}</div>
+        ${l.words.length ? `<div class="row"><span class="small muted">${l.words.length} ${plural(l.words.length,"слово","слова","слів")}</span><button class="btn sm primary" data-act="deckTab" data-arg="cv:${esc(l.id)}">Картки</button><button class="btn sm" data-act="exSrc" data-arg="cv:${esc(l.id)}">Вправа</button></div>` : ""}</div>
+      ${cvLinksHtml(l.links)}
+      ${l.words.length ? `<div class="wlist">${wordsOf([l]).map(w => wordRow(w, {bank: stu})).join("")}</div>` : ""}
     </section>`).join("")}`;
 }
 // ---------- «Банка слів»
@@ -7736,6 +7806,7 @@ function renderModal(){
     if (m.dataset.hwk === key && m.querySelector(".hwbox")) return;
     m.dataset.hwk = key; m.innerHTML = hwModalHtml(md); hwModalSetup(md); setTimeout(() => m.querySelector('[data-act="hwPlay"]')?.focus(), 30); return;
   }
+  if (md.kind === "matShare"){ m.innerHTML = matShareHtml(md); return; }
   if (md.kind === "newClass"){
     const solo = md.type === "individual";
     m.innerHTML = `<form class="mbox form" data-form="newClass">
@@ -8147,10 +8218,13 @@ const ACT = {
   matFolder(v){ S.matF.hsk = v; S.matF.type = ""; render(); },
   matType(v){ S.matF.type = v; render(); },
   matWho(w){ S.matF.who = w; render(); },
+  matWords(id){ openMatWords(id); },
+  matShare(id){ const m = S.materials[id]; if (!m) return; S.modal = {kind: "matShare", id, sel: (m.shareTo || []).filter(c => S.classes[c])}; renderModal(); },
   matDel(id){
     const m = S.materials[id]; if (!m) return;
-    S.modal = {kind: "confirm", title: "Видалити матеріал?", text: `Посилання «${m.title}» буде видалено з матеріалів. Сам файл чи дошка (Miro, Canva, Drive) не зміняться.`, yes: "Видалити", run: async () => {
+    S.modal = {kind: "confirm", title: "Видалити матеріал?", text: `«${m.title}» буде видалено з матеріалів${(m.shareTo || []).length ? " і з «Лексики з уроків» у студентів" : ""}. Сам файл чи дошка (Miro, Canva, Drive) не зміняться.`, yes: "Видалити", run: async () => {
       try {
+        for (const cid of (m.shareTo || [])) await S.db.doc("cvocab/" + matCvId(id, cid)).delete().catch(() => {});
         await S.db.doc("materials/" + id).delete(); delete S.materials[id]; toast("Видалено"); render();
       } catch(e){ toast("Не вдалося видалити"); }
     }}; renderModal();
@@ -8252,16 +8326,33 @@ const FORM = {
     } else { S.me = me; S.store = "local"; lsSet(localKey(), me); }
     S.view = {tab: "dash"}; render(); window.scrollTo(0, 0);
   },
+  async matShare(f){
+    const md = S.modal, m = md && S.materials[md.id]; if (!m) return;
+    const want = [...f.querySelectorAll('input[name="cls"]:checked')].map(x => x.value).filter(id => S.classes[id]);
+    const had = (m.shareTo || []).filter(id => S.classes[id]), btn = f.querySelector("button[type=submit]"); if (btn){ btn.disabled = true; btn.textContent = "Зберігаю…"; }
+    try {
+      for (const cid of want){ const old = S.cvocab[matCvId(m.id, cid)]; await S.db.doc("cvocab/" + matCvId(m.id, cid)).set({...matCvBody(m, cid), date: old?.date || today()}); }
+      for (const cid of had.filter(c => !want.includes(c))) await S.db.doc("cvocab/" + matCvId(m.id, cid)).delete().catch(() => {});
+      const doc = {...m, shareTo: want, sharedAt: Date.now()}; delete doc.id;
+      await S.db.doc("materials/" + m.id).set(doc); S.materials[m.id] = {...doc, id: m.id};
+      S.modal = null; renderModal(); render();
+      toast(want.length ? `Відкрито для ${want.length} ${plural(want.length, "групи чи учня", "груп чи учнів", "груп чи учнів")} — студенти побачать його в «Лексиці з уроків»` : "Матеріал більше не показується студентам");
+    } catch(e){ if (btn){ btn.disabled = false; btn.textContent = "Поділитися"; } toast("Не вдалося поділитися. Перевірте інтернет і спробуйте ще раз"); }
+  },
   async matAdd(f){
     const fd = new FormData(f), err = $("#mt-err");
     const fail = msg => { err.textContent = msg; err.hidden = false; };
     let url = String(fd.get("url") || "").trim();
     if (url && !/^https?:\/\//i.test(url) && /^[\w-]+(\.[\w-]+)+/.test(url)) url = "https://" + url;
-    if (!/^https?:\/\//i.test(url)) return fail("Вставте посилання, що починається з https://");
-    const doc = {lang: LANG_CUR, kind: "link", url, title: fd.get("title").trim() || hostOf(url) || "Посилання", hsk: fd.get("hsk"), type: fd.get("type") || guessType(url) || "other",
-      lesson: fd.get("lesson").trim(), note: fd.get("note").trim(), teacherId: myTeacherId(), createdBy: S.uid || "", createdAt: Date.now()};
+    const mode = ["link", "words", "both"].includes(fd.get("mode")) ? fd.get("mode") : "link";
+    if (mode === "words") url = "";
+    if (mode !== "words" && !/^https?:\/\//i.test(url)) return fail("Вставте посилання, що починається з https://");
+    if (mode === "words" && !fd.get("title").trim()) return fail("Вкажіть назву, наприклад «Слова до уроку 5»");
+    const wantWords = mode !== "link";
+    const doc = {lang: LANG_CUR, kind: "link", url, title: fd.get("title").trim() || hostOf(url) || "Посилання", hsk: fd.get("hsk"), type: !url ? "vocab" : (fd.get("type") === "vocab" ? "" : fd.get("type")) || guessType(url) || "other",
+      lesson: fd.get("lesson").trim(), note: fd.get("note").trim(), mode, teacherId: myTeacherId(), createdBy: S.uid || "", createdAt: Date.now()};
     const id = rid("M");
-    try { await S.db.doc("materials/" + id).set(doc); S.materials[id] = {...doc, id}; S.matNew.type = ""; toast(`Додано в папку «${doc.hsk ? lvName(doc.hsk) : "Без рівня"}»`); render(); }
+    try { await S.db.doc("materials/" + id).set(doc); S.materials[id] = {...doc, id}; S.matNew.type = ""; toast(`Додано в папку «${doc.hsk ? lvName(doc.hsk) : "Без рівня"}»`); if (wantWords) openMatWords(id); else render(); }
     catch(x){ fail("Не вдалося зберегти: немає прав (потрібна роль «Редактор»)."); }
   },
   bankOwn(f){
@@ -8413,6 +8504,9 @@ document.addEventListener("change", async e => {
   if (c === "stlevel"){ const id = el.dataset.id, st = S.students[id], v = el.value, upd = {lvo: v, lvoAt: Date.now()};
     if (!classOf(st) && v) upd.level = v;
     try { await stuUpd(id, upd); Object.assign(st, upd); toast(v ? "Рівень студента: " + lvName(v) : "Рівень — як у групі"); render(); } catch(err){ toast("Не вдалося змінити рівень"); } }
+  if (c === "msAll" || c === "msOne"){ const f = el.closest("form"); if (!f) return; const boxes = [...f.querySelectorAll('input[name="cls"]')];
+    if (c === "msAll") boxes.forEach(b => b.checked = el.checked); else { const all = f.querySelector('[data-chg="msAll"]'); if (all) all.checked = boxes.every(b => b.checked); }
+    if (S.modal?.kind === "matShare") S.modal.sel = boxes.filter(b => b.checked).map(b => b.value); return; }
   if (c === "assign"){ const id = el.dataset.id; if (!el.value && S.role !== "admin") return;
     { const L = sidAlt(id), nc = S.classes[el.value], b = S.stuRaw?.[baseSid(id)], nl = nc ? clsLang(nc) : "";
       if (nc && (L ? nl !== L : (b?.alt?.[nl] && !b.alt[nl].deleted))){ toast(L ? `Це профіль учня з ${LGEN(L)}: оберіть групу цієї мови` : "У цього учня вже є окремий профіль цієї мови — змініть групу там"); render(); return; } }
