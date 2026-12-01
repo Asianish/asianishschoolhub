@@ -695,7 +695,7 @@ b,strong{font-family:var(--f-ui);font-weight:600}
 @media (max-width:560px){.wm{white-space:nowrap}.who>span>span{display:none}.who strong{max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}}
 @media (max-width:430px){.wm{font-size:.82rem;letter-spacing:.06em}.wm b{display:none}.who strong{max-width:26vw}.bar{gap:8px}}
 .pyall:empty{display:none}
-.langsw{display:inline-flex;align-items:center;padding:3px;border-radius:999px;border:1px solid var(--gold);background:rgba(255,255,255,.06);cursor:pointer;font:inherit;gap:2px;flex:none}
+.mylangsw{display:inline-flex;align-items:center;padding:3px;border-radius:999px;border:1px solid var(--gold);background:rgba(255,255,255,.06);cursor:pointer;font:inherit;gap:2px;flex:none}
 .langsw span{padding:4px 9px;border-radius:999px;font-size:.78rem;font-weight:800;letter-spacing:.06em;color:var(--band-fg,#F8F5EF);opacity:.75}
 .langsw span.on{background:var(--gold);color:#17302A;opacity:1}.langsw[hidden]{display:none}
 @media (max-width:430px){.langsw span{padding:3px 6px;font-size:.7rem}.bar:has(.who:not(:empty)) .wm{display:none}.who strong{max-width:24vw}header.band .hdr-r{gap:6px}}
@@ -778,6 +778,7 @@ button.hwtask:hover{border-color:var(--gold)}.hwtask.static{cursor:default}.hwta
 .txh{font-family:var(--f-han);font-size:2.2rem;line-height:1.9;margin:0}
 .txbody{display:flex;flex-direction:column;padding:6px 18px}
 .txs{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed var(--line)}.txs:last-child{border-bottom:0}.txs .iconbtn{margin-top:10px;flex:none}
+.mylangsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mylangsw .seg button .han{margin-right:6px}.mylangs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mylangs li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.mylangs .han{font-size:1.5rem;width:1.6em;text-align:center}.mylangs .mlt{flex:1;display:flex;flex-direction:column;min-width:0}
 .txcol{flex:1;min-width:0}.txzh{font-family:var(--f-han);font-size:1.45rem;line-height:2.25;overflow-wrap:anywhere}.txzh[data-act]{cursor:pointer}.txzh[data-act]:hover{color:var(--gold-ink)}
 .txzh ruby rt{font-size:.5em}.txzh .nb,.txh .nb{white-space:nowrap}.txwho{color:var(--gold-ink)}
 .txrom{font-family:var(--f-body,inherit);font-size:.92rem;line-height:1.4;color:var(--gold-ink,#8a6a2f);letter-spacing:.01em;margin:2px 0 4px}
@@ -1641,6 +1642,48 @@ const courseOf = (st, cls) => lvoOk(st, cls) || LV_GONE[cls?.course] || cls?.cou
 const clsLang = c => lvLang(c?.course || "HSK1");
 const allL = () => !!S.allLang && S.role === "admin";
 const LANG_ORDER = {zh: 0, ko: 1, ja: 2};
+// ---- one account, several languages: extra languages live inside the student's own row as alt[lang] and are shown
+// everywhere as separate student records "uid~lang" (own group, progress, homework and ranking per language).
+const SID_SEP = "~";
+const baseSid = id => String(id || "").split(SID_SEP)[0];
+const sidAlt = id => String(id || "").split(SID_SEP)[1] || "";
+const meId = () => S.uid && S.myAlt ? S.uid + SID_SEP + S.myAlt : S.uid;
+const isMe = id => !!S.uid && !!id && baseSid(id) === S.uid;
+function stuExpand(raw){
+  const out = {};
+  for (const [id, x] of Object.entries(raw)){
+    out[id] = x;
+    const alt = x && typeof x.alt === "object" ? x.alt : null; if (!alt) continue;
+    for (const [L, a] of Object.entries(alt)) if (a && typeof a === "object" && !a.deleted && LVSETS[L]) out[id + SID_SEP + L] = {...a, name: x.name, alias: x.alias, useAlias: x.useAlias, altOf: id, altLang: L};
+  }
+  return out;
+}
+function myLangs(){
+  const b = S.uid && S.stuRaw?.[S.uid]; if (!b) return [];
+  const first = stLang(b), out = [{L: first, alt: ""}];
+  for (const [L, a] of Object.entries(b.alt || {})) if (a && !a.deleted && LVSETS[L] && L !== first) out.push({L, alt: L});
+  return out;
+}
+const altSaved = () => { try { return localStorage.getItem("asianish.alt." + (S.uid || "x")) || ""; } catch(e){ return ""; } };
+const altRemember = L => { try { localStorage.setItem("asianish.alt." + (S.uid || "x"), L || ""); } catch(e){} };
+const stuStrip = o => { const b = clone(o) || {}; for (const k of ["name", "alias", "useAlias", "altOf", "altLang", "alt"]) delete b[k]; return b; };
+// a teacher's change to one language profile of a student
+async function stuUpd(id, upd){
+  const L = sidAlt(id); if (!L) return S.db.doc("students/" + id).update(upd);
+  const ref = S.db.doc("students/" + baseSid(id)), r = await ref.get(); if (!r.exists) throw Object.assign(new Error("not found"), {code: "not_found"});
+  const d = r.data(); d.alt = {...(d.alt || {})}; d.alt[L] = {...(d.alt[L] || {}), ...upd}; await ref.set(d);
+}
+// skills & monthly comments: the extra languages are kept in the same progress row under alt[lang]
+async function progWrite(sid, doc){
+  const L = sidAlt(sid), ref = S.db.doc("progress/" + baseSid(sid));
+  let cur = null; try { const r = await ref.get(); cur = r.exists ? r.data() : null; } catch(e){}
+  let out;
+  if (L){ out = {...(cur || {}), alt: {...(cur?.alt || {})}}; if (doc) out.alt[L] = doc; else delete out.alt[L]; }
+  else { out = {...doc}; delete out.alt; if (cur?.alt) out.alt = cur.alt; }
+  await ref.set(out);
+}
+const LGEN = L => ({zh: "китайської мови", ko: "корейської мови", ja: "японської мови"})[L] || "";
+const myProgCur = () => S.myAlt ? (S.myProg?.alt?.[S.myAlt] || null) : S.myProg;
 const stLang = st => { const c = st?.classId ? S.classes[st.classId] : null; return c ? clsLang(c) : lvLang(st?.level || "HSK1"); };
 const levelsUpTo = course => HSK.slice(0, lvIdx(course) + 1);
 function availLessons(st, cls){
@@ -1715,10 +1758,15 @@ function rankList(p, classId, tid, lg, school){
     .filter(([, st]) => tid == null || studentTid(st) === tid)
     .filter(([, st]) => !classId || st.classId === classId)
     .map(([id, st]) => ({id, name: dispName(st), cls: st.classId, lang: stLang(st), ...rankRow(st, p), streak: streak(st)}))
+    .reduce((acc, r) => { // the whole-school ranking: one person = one row, points of all her languages together
+      const k = school ? baseSid(r.id) : r.id, o = acc.m.get(k);
+      if (!o){ const x = {...r, id: k, langs: [r.lang]}; acc.m.set(k, x); acc.a.push(x); }
+      else { o.pts += r.pts; o.m += r.m; o.c += r.c; o.streak = Math.max(o.streak, r.streak); if (!o.langs.includes(r.lang)) o.langs.push(r.lang); }
+      return acc; }, {m: new Map(), a: []}).a
     .filter(r => r.pts > 0)
     .sort((a, b) => b.pts - a.pts || b.m - a.m || a.name.localeCompare(b.name, "uk"));
 }
-function myPlace(){ if (S.store !== "remote") return null; const i = rankList("all", "", null).findIndex(r => r.id === S.uid); return i >= 0 ? i + 1 : null; }
+function myPlace(){ if (S.store !== "remote") return null; const i = rankList("all", "", null).findIndex(r => isMe(r.id)); return i >= 0 ? i + 1 : null; }
 const YT_DEFAULT = "https://www.youtube.com/channel/UCLM2TUVZ1WicAhCAvu5x3ZA";
 const ytUrl = () => { const u = S.settings.youtube == null ? YT_DEFAULT : String(S.settings.youtube).trim(); return /^https:\/\//.test(u) ? u : ""; };
 const teacherName = () => S.settings.teacherName || "Марія Антух";
@@ -1749,7 +1797,23 @@ async function flush(){
   if (saving){ again = true; return; }
   if (!S.me || (S.uid && S.stuGone?.has(S.uid))) return;
   saving = true;
-  const body = clone(S.me);
+  const body = clone(S.me), altL = S.store === "remote" ? S.myAlt : "";
+  if (altL){
+    // an extra language: written into alt[lang] of the student's own row; name and nickname stay shared
+    try {
+      const known = S.students[meId()], ref = S.db.doc("students/" + S.uid), r = await ref.get();
+      const d = r.exists ? r.data() : null, cur = d?.alt?.[altL];
+      if (d && cur && !cur.deleted){
+        const b = stuStrip(body);
+        if ((b.assignAt || 0) <= (known?.assignAt || 0)){ delete b.classId; delete b.assignAt; }
+        delete b.lvo; delete b.lvoAt;
+        d.alt = {...d.alt, [altL]: {...cur, ...b}}; d.name = body.name || d.name; d.alias = body.alias || ""; d.useAlias = !!body.useAlias;
+        await ref.set(d);
+      }
+    } catch(e){ toast("Не вдалося зберегти прогрес — перевірте інтернет"); }
+    saving = false; if (again){ again = false; flush(); } return;
+  }
+  delete body.alt;
   // Group and level are set by the teacher: a student's save must never overwrite them with an older copy.
   // Only a change the student made (joining by code) — newer assignAt — is written; otherwise the fresh value on the server is kept.
   const known = S.uid ? S.students[S.uid] : null, write = async () => {
@@ -1800,7 +1864,7 @@ async function boot(){
   db.collection("classes").onSnapshot(q => { S.classes = {}; q.docs.forEach(d => S.classes[d.id] = {...d.data(), id: d.id}); S.loaded.classes = true; onData(); }, fail);
   db.collection("lessons").onSnapshot(q => { S.lessonsRaw = {}; q.docs.forEach(d => S.lessonsRaw[d.id] = {...d.data(), id: d.id}); locAll(true); S.loaded.lessons = true; onData(); }, fail);
   db.collection("grammar").onSnapshot(q => { S.grammarRaw = {}; q.docs.forEach(d => S.grammarRaw[d.id] = {...d.data(), id: d.id}); locAll(true); S.loaded.grammar = true; onData(); }, fail);
-  db.collection("students").onSnapshot(q => { S.students = {}; S.stuGone = new Set(); q.docs.forEach(d => { const x = d.data(); if (x && x.deleted) S.stuGone.add(d.id); else S.students[d.id] = x; }); S.loaded.students = true; syncMe(); onData(); }, fail);
+  db.collection("students").onSnapshot(q => { S.stuRaw = {}; S.stuGone = new Set(); q.docs.forEach(d => { const x = d.data(); if (x && x.deleted) S.stuGone.add(d.id); else S.stuRaw[d.id] = x; }); S.students = stuExpand(S.stuRaw); S.loaded.students = true; syncMe(); onData(); }, fail);
   // Homework: the database rules decide what each person receives (a student gets only tasks for her and her own answers).
   [["homework", "hw"], ["hwsub", "hwsub"], ["hwfb", "hwfb"]].forEach(([col, key]) => db.collection(col).onSnapshot(q => {
     S[key] = {}; q.docs.forEach(d => S[key][d.id] = {...d.data(), id: d.id}); S.hwMissing = false;
@@ -1810,7 +1874,7 @@ async function boot(){
   }, e => { fail(e); S.hwMissing = true; }));
   db.collection("board").onSnapshot(q => { S.board = {}; q.docs.forEach(d => S.board[d.id] = {...d.data(), id: d.id}); S.boardMissing = false; if (S.phase === "ready" && !document.activeElement?.closest?.("form[data-form=board]")) render(); }, () => { S.board = {}; S.boardMissing = true; });
   // Skills progress: staff read every student's doc; a student can read only her own (database rules enforce this).
-  if (S.isTeacher) db.collection("progress").onSnapshot(q => { S.progs = {}; q.docs.forEach(d => S.progs[d.id] = d.data()); if (S.phase === "ready" && !S.pedit && !S.medit && S.view.tab === "prog") render(); }, () => {});
+  if (S.isTeacher) db.collection("progress").onSnapshot(q => { S.progs = {}; q.docs.forEach(d => { const x = d.data(); S.progs[d.id] = x; if (x && typeof x.alt === "object") for (const [L, a] of Object.entries(x.alt)) if (a) S.progs[d.id + SID_SEP + L] = a; }); if (S.phase === "ready" && !S.pedit && !S.medit && S.view.tab === "prog") render(); }, () => {});
   else if (S.uid) db.doc("progress/" + S.uid).onSnapshot(sn => { S.myProg = sn.exists ? sn.data() : null; if (S.phase === "ready" && S.view.tab === "prog") render(); }, () => {});
   if (S.isTeacher){
     db.collection("materials").onSnapshot(q => { S.materials = {}; q.docs.forEach(d => S.materials[d.id] = {...d.data(), id: d.id}); matStatsLoad(); }, fail);
@@ -1969,7 +2033,9 @@ function syncMe(){
     if (S.me){ clearTimeout(saveTimer); S.me = null; S.store = null; try { localStorage.removeItem(localKey()); } catch(e){} S.view = {tab: "dash"}; S.ex = null; S.gram = null; S.gdrill = null; S.modal = null; setTimeout(() => { render(); toast("Ваш профіль видалено викладачем. Якщо це помилка, зареєструйтеся знову з кодом групи"); }, 50); }
     return;
   }
-  const remote = S.uid ? S.students[S.uid] : null;
+  if (S.myAlt == null) S.myAlt = altSaved();
+  if (S.myAlt && S.uid && S.stuRaw?.[S.uid] && !S.students[meId()]){ S.myAlt = ""; altRemember(""); S.me = null; S.store = null; S.cards = null; S.ex = null; S.level = null; }
+  const remote = S.uid ? S.students[meId()] : null;
   if (remote){
     if (!S.me || S.store !== "remote"){ S.me = clone(remote); S.store = "remote"; return; }
     if ((remote.rev || 0) > (S.me.rev || 0) && !saving) S.me = clone(remote);
@@ -2803,7 +2869,7 @@ const SK_LEVELS = [[0, "не оцінено"], [1, "старт"], [3, "базо�
 const skLabel = v => { let t = SK_LEVELS[0][1]; for (const [k, n] of SK_LEVELS) if (v >= k) t = n; return t; };
 const skColor = v => v >= 7 ? "var(--ok)" : v >= 4 ? "var(--gold)" : v > 0 ? "var(--bad)" : "var(--line)";
 const testKey = cid => "test-" + cid;
-function progOf(sid){ if (S.testAs && sid === S.uid) return S.progs?.[testKey(S.testAs.classId)]; return sid === S.uid && !S.isTeacher ? S.myProg : S.progs?.[sid]; }
+function progOf(sid){ if (S.testAs && sid === S.uid) return S.progs?.[testKey(S.testAs.classId)]; return isMe(sid) && !S.isTeacher ? myProgCur() : S.progs?.[sid]; }
 function skillsOf(pr){ return Array.isArray(pr?.skills) && pr.skills.length ? pr.skills : SKILLS_DEF.map(s => ({...s, v: 0, note: ""})); }
 
 function radarSvg(skills, prev){
@@ -2888,7 +2954,7 @@ async function peSave(){
   const doc = {...old, skills, comment: String(e.comment || "").trim().slice(0, 1500), goals: e.goals.filter(g => String(g.t || "").trim()).slice(0, 20).map(g => ({t: String(g.t).slice(0, 160), done: !!g.done})),
     hist: hist.slice(-30), updatedAt: Date.now(), updatedBy: S.uid || ""};
   e.busy = true; render();
-  try { await S.db.doc("progress/" + e.sid).set(doc); (S.progs = S.progs || {})[e.sid] = doc; S.pedit = null; toast("Оцінку збережено — учень уже бачить її"); }
+  try { await progWrite(e.sid, doc); (S.progs = S.progs || {})[e.sid] = doc; S.pedit = null; toast("Оцінку збережено — учень уже бачить її"); }
   catch(err){ e.busy = false; toast("Не вдалося зберегти. Перевірте доступ викладача."); }
   render();
 }
@@ -2899,7 +2965,7 @@ async function peCopySet(){
   for (const [id] of others){
     const pr = S.progs?.[id] || {}, cur = skillsOf(pr);
     const skills = e.skills.map(s => { const c = cur.find(x => x.id === s.id); return {id: s.id, han: s.han, name: s.name, v: c ? Number(c.v) || 0 : 0, note: c?.note || ""}; });
-    try { await S.db.doc("progress/" + id).set({...pr, skills, updatedAt: pr.updatedAt || Date.now(), updatedBy: pr.updatedBy || S.uid || ""}); n++; } catch(_){}
+    try { await progWrite(id, {...pr, skills, updatedAt: pr.updatedAt || Date.now(), updatedBy: pr.updatedBy || S.uid || ""}); n++; } catch(_){}
   }
   toast(n ? `Набір навичок застосовано до ${n} ${plural(n, "учня", "учнів", "учнів")} (їхні оцінки збережено)` : "Не вдалося застосувати");
 }
@@ -3016,7 +3082,7 @@ async function moSave(del){
   monthly = monthly.sort((a, b) => a.m.localeCompare(b.m)).slice(-36);
   const doc = {...old, monthly};
   e.busy = true; render();
-  try { await S.db.doc("progress/" + e.sid).set(doc); (S.progs = S.progs || {})[e.sid] = doc; S.medit = null; toast(del ? "Коментар видалено" : "Коментар збережено — учень уже бачить його"); }
+  try { await progWrite(e.sid, doc); (S.progs = S.progs || {})[e.sid] = doc; S.medit = null; toast(del ? "Коментар видалено" : "Коментар збережено — учень уже бачить його"); }
   catch(err){ e.busy = false; toast("Не вдалося зберегти. Перевірте доступ викладача."); }
   render();
 }
@@ -3659,12 +3725,14 @@ function studentView(){
     inner = tabsHtml([["dash","Кабінет"],["hw", "ДЗ" + (hwN ? ` <span class="tbadge">${hwN}</span>` : "")],["prog","Прогрес"],["cards","Картки"],["ex","Вправи"],["cv","Лексика з уроків"],["bank","Банка слів"],["ach","Нагороди"],["rank","Рейтинг"],["profile","Профіль"]], tab) + `<div class="stack">${body}</div>`;
   }
   return `<div class="stack">
+    ${myLangSwitch()}
     <div class="stuhead"><div class="stuname"><div class="eyebrow">${c ? esc(c.name) + (c.schedule ? " · " + esc(c.schedule) : "") : "Без групи"}${S.teachers[c?.teacherId] ? " · викладач " + esc(S.teachers[c.teacherId].name) : ""}</div><h1 class="pt">${esc(S.me.name)}</h1></div><div class="stutools">${pomoHtml()}${modeSwitch(S.mode)}</div></div>
     ${ytUrl() && S.mode !== "grammar" && S.mode !== "texts" && S.mode !== "hangul" && S.mode !== "kana" && S.mode !== "keys" && (S.view.tab || "dash") === "dash" ? `<a class="freebar" href="${esc(ytUrl())}" target="_blank" rel="noopener noreferrer" title="Відкриється YouTube у новому вікні">
       <span class="fb-ic" aria-hidden="true"><svg viewBox="0 0 28 20" width="30" height="22"><rect width="28" height="20" rx="5" fill="#E62117"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg></span>
       <span class="fb-t"><b>Безкоштовні уроки</b><span class="small muted koraw">Відеоуроки Asianish School на YouTube — китайська, корейська, японська</span></span>
       <span class="fb-go">Відкрити <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></span></a>` : ""}
     ${storeNote}
+    ${S.myAlt && !S.testAs && !c ? `<div class="note"><span>🔗</span><span>Групу з цієї мови ще не підключено. Напишіть, будь ласка, у школу — адміністратор підключить її.</span></div>` : ""}
     ${S.mode === "vocab" && (S.view.tab || "dash") === "dash" ? boardStrip() : ""}
     ${S.hwRun && (S.mode !== "vocab" || S.view.tab !== "hw") ? hwReturnBar() : hwNudge()}
     ${inner}
@@ -3876,7 +3944,7 @@ function monthStats(me, ym){
   let place = null;
   if (S.store === "remote"){
     const ids = rankList("all", "", null).map(r => r.id), mp = id => { const L = S.students[id]?.log || {}; let p = 0; for (const [k, v] of Object.entries(L)) if (k.startsWith(ym)) p += v.p || 0; return p; };
-    const rows = ids.map(id => ({id, p: mp(id)})).filter(r => r.p > 0).sort((a, b) => b.p - a.p), i = rows.findIndex(r => r.id === S.uid); place = i >= 0 ? i + 1 : null;
+    const rows = ids.map(id => ({id, p: mp(id)})).filter(r => r.p > 0).sort((a, b) => b.p - a.p), i = rows.findIndex(r => isMe(r.id)); place = i >= 0 ? i + 1 : null;
   }
   return {ym, days: ds.filter(d => log[d]?.a).length, mastered: sum("m"), correct: sum("c"), points: sum("p"), actions: sum("a"), best, exN, fav: fav ? gameOf(fav[0])?.name || fav[0] : "", place};
 }
@@ -3913,8 +3981,38 @@ async function monthCanvas(ym){
   return new Promise(res => c.toBlob(b => res(b), "image/png"));
 }
 
+function myLangSwitch(){
+  const ls = myLangs(); if (ls.length < 2 || S.testAs || S.store !== "remote") return "";
+  return `<div class="mylangsw"><span class="small muted">Мова навчання:</span><div class="seg" role="group" aria-label="Мова навчання">${ls.map(x => `<button aria-pressed="${x.alt === (S.myAlt || "")}" data-act="myLang" data-arg="${x.alt || "-"}"><span class="han noi18n">${SPACES[x.L].seal}</span><span class="koraw">${SPACES[x.L].name.replace(/ мова$/, "")}</span></button>`).join("")}</div></div>`;
+}
+function myLangsPanel(){
+  if (S.store !== "remote" || S.testAs) return "";
+  const ls = myLangs(), have = new Set(ls.map(x => x.L)), free = Object.keys(SPACES).filter(L => SPACES[L].ready && !have.has(L));
+  const rows = ls.map(x => { const st = S.students[x.alt ? S.uid + SID_SEP + x.alt : S.uid], c = classOf(st), now = x.alt === (S.myAlt || "");
+    return `<li><span class="han noi18n">${SPACES[x.L].seal}</span><span class="mlt"><b class="koraw">${SPACES[x.L].name}</b><span class="small muted koraw">${c ? esc(c.name) : "група ще не підключена"}</span></span>${now ? `<span class="pill gold">зараз</span>` : `<button class="btn sm" type="button" data-act="myLang" data-arg="${x.alt || "-"}">Перейти</button>`}</li>`; }).join("");
+  return `<section class="panel stack" style="max-width:640px;gap:12px"><h2>Мої мови</h2>
+    <p class="small muted">Вивчаєте в школі кілька мов? Додайте ще одну мову кодом групи від її викладача. Вхід залишиться один, а прогрес, ДЗ і рейтинг у кожній мові окремі. Перемикатися між мовами можна вгорі кабінету.</p>
+    <ul class="mylangs">${rows}</ul>
+    ${free.length ? `<form class="form stack" data-form="addLang" style="gap:10px"><div class="grid2"><div class="field"><label for="al-lang">Мова</label><select class="input koraw" id="al-lang" name="lang">${free.map(L => `<option value="${L}">${SPACES[L].name}</option>`).join("")}</select></div>
+      <div class="field"><label for="al-code">Код групи цієї мови</label><input class="input" id="al-code" name="code" required autocomplete="off" autocapitalize="characters" placeholder="Код від викладача" style="text-transform:uppercase;letter-spacing:.1em"></div></div>
+      <p class="err" id="al-err" hidden></p><div class="row"><button class="btn primary" type="submit">Додати мову</button></div></form>` : ""}
+  </section>`;
+}
+async function switchMyLang(alt){
+  alt = alt === "-" ? "" : String(alt || "");
+  if (alt === (S.myAlt || "") || !S.uid) return;
+  if (alt && !myLangs().some(x => x.alt === alt)) return;
+  clearTimeout(saveTimer);
+  if (S.me && S.store === "remote"){ try { await flush(); } catch(e){} while (saving) await new Promise(r => setTimeout(r, 80)); }
+  S.myAlt = alt; altRemember(alt);
+  S.me = null; S.store = null; syncMe(); langReset(); S.gram = null; S.gdrill = null; S.view = {tab: "dash"}; S.achInit = false;
+  render(); window.scrollTo(0, 0); achInit();
+}
 function profileView(){
   const m = S.me, c = classOf(m);
+  return `<div class="stack">${profileForm(m, c)}${myLangsPanel()}</div>`;
+}
+function profileForm(m, c){
   return `<form class="form panel" data-form="profile" style="max-width:640px">
     <h2>Профіль</h2>
     <div class="field"><span class="lbl" style="font-weight:600">Мова інтерфейсу</span><div class="chips noi18n"><button type="button" class="chip" aria-pressed="${LANG === "uk"}" data-act="setLang" data-arg="uk">🇺🇦 Українська</button><button type="button" class="chip" aria-pressed="${LANG === "en"}" data-act="setLang" data-arg="en">🇬🇧 English</button></div><span class="hint koraw">${LANG_CUR === "ja" ? "Матеріали з японської мови англійською ще готуються — поки англійською перекладено інтерфейс." : "Англійською перекладено все навчання: слова, приклади, граматику й тексти всіх рівнів."}</span></div>
@@ -3924,7 +4022,7 @@ function profileView(){
       <div class="field"><label for="pf-level">Рівень</label><select class="input" id="pf-level" name="level"><option value="">Не знаю</option>${HSK.map(h => `<option value="${h}" ${h === m.level ? "selected" : ""}>${lvName(h)}</option>`).join("")}</select></div>
     </div>
     <label class="check"><input type="checkbox" id="pf-use" name="useAlias" ${m.useAlias ? "checked" : ""}> Показувати в рейтингу псевдонім</label>
-    <div class="field"><label for="pf-code">Перейти до іншої групи за кодом</label><input class="input" id="pf-code" name="code" placeholder="${c ? "Зараз: " + esc(c.name) : "Код від викладачки"}" style="text-transform:uppercase;letter-spacing:.1em" autocomplete="off"></div>
+    <div class="field"><label for="pf-code">Перейти до іншої групи <span class="koraw">з ${LGEN(LANG_CUR)}</span> за кодом</label><input class="input" id="pf-code" name="code" placeholder="${c ? "Зараз: " + esc(c.name) : "Код від викладачки"}" style="text-transform:uppercase;letter-spacing:.1em" autocomplete="off"></div>
     <p class="err" id="pf-err" hidden></p>
     <div class="row"><button class="btn primary" type="submit">Зберегти</button><span class="small muted">${S.store === "remote" ? "Синхронізовано між пристроями" : "Збережено лише на цьому пристрої"}</span></div>
   </form>`;
@@ -4081,7 +4179,7 @@ function achValues(me){
     perfect: me.perfectN || 0, goalDays: Object.values(me.log || {}).filter(x => (x.a || 0) >= DAILY_GOAL).length,
     points: me.points || 0, bankAdded: me.bankAdded || 0, bankLearned: me.bankLearned || 0
   };
-  if (me === S.me){ Object.assign(v, hwAchValues()); if (S.uid && !S.testAs){ const b = bestWins(S.uid); v.bestN = b.n; v.bestFirst = b.first; } }
+  if (me === S.me){ Object.assign(v, hwAchValues()); if (S.uid && !S.testAs){ const b = bestWins(meId()); v.bestN = b.n; v.bestFirst = b.first; } }
   for (const h of HSK.slice(0, 6)){
     const ws = wordsOf(lessonsSorted().filter(l => l.hsk === h && !l.hidden));
     const m = ws.filter(w => (me.words?.[w.id]?.s || 0) >= MASTER).length;
@@ -4415,7 +4513,7 @@ const hwHost = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } 
 const hwText = s => esc(s || "").replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, m => `<a href="${m}" target="_blank" rel="noopener noreferrer">${m}</a>`).replace(/\n/g, "<br>");
 const hwLang = h => { const c = S.classes[(h.classIds || [])[0]] || S.classes[S.students[(h.sids || [])[0]]?.classId]; return c ? clsLang(c) : "zh"; };
 const hwAll = () => Object.values(S.hw || {}).filter(h => !staffUI() || allL() || hwLang(h) === LANG_CUR).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.createdAt || 0) - (a.createdAt || 0));
-const hwKey = (hid, sid) => hid + ":" + sid;
+const hwKey = (hid, sid) => hid + ":" + baseSid(sid);
 const hwSub = (hid, sid) => S.hwsub?.[hwKey(hid, sid)] || null;
 const hwFb = (hid, sid) => S.hwfb?.[hwKey(hid, sid)] || null;
 const hwDueTxt = h => h.due ? fmtDate(h.due) : "без терміну";
@@ -4425,7 +4523,7 @@ function hwTargets(h){
   const cls = new Set(h.classIds || []), sids = new Set(h.sids || []);
   return Object.entries(S.students).filter(([id, st]) => cls.has(st.classId) || sids.has(id));
 }
-const hwForMe = h => { const c = S.testAs ? S.testAs.classId : S.me?.classId; return (c && (h.classIds || []).includes(c)) || (!S.testAs && S.uid && (h.sids || []).includes(S.uid)); };
+const hwForMe = h => { const c = S.testAs ? S.testAs.classId : S.me?.classId; return (c && (h.classIds || []).includes(c)) || (!S.testAs && S.uid && (h.sids || []).includes(meId())); };
 function hwState(h, sid){ const f = hwFb(h.id, sid), s = hwSub(h.id, sid); if (f?.checked && (!s || (f.at || 0) >= (s.at || 0))) return "checked"; if (s?.at) return f?.redo && (f.at || 0) > s.at ? "redo" : "sent"; return f?.redo ? "redo" : "todo"; }
 const HW_ST = {todo: ["Не здано", "soft"], sent: ["Здано · чекає перевірки", "gold"], checked: ["Перевірено", "ok"], redo: ["Треба доопрацювати", "warn"]};
 function hwMyPending(){ if (!S.me || staffUI()) return 0; const sid = S.testAs ? "" : S.uid; return hwAll().filter(h => hwForMe(h) && !h.hidden && ["todo", "redo"].includes(hwState(h, sid))).length; }
@@ -4687,7 +4785,7 @@ function hwSrcWordIds(src){
 }
 // result of one task for one student — from her own progress (cards, grammar) or from the homework answer (exercises, reading)
 function hwTaskRes(h, t, sid){
-  const st = sid && sid === S.uid && S.me ? S.me : S.students[sid]; if (!st) return null;
+  const st = sid && isMe(sid) && S.me ? S.me : S.students[sid]; if (!st) return null;
   const since = h.date || "";
   if (t.k === "cards"){
     const W = st.words || {}, ids = hwSrcWordIds(t.src);
@@ -7544,7 +7642,7 @@ function bestHtml(teacher){
     <div class="spread"><div><div class="eyebrow">中文 · 最佳学生 · Номінація з ${LNAME()}ої мови</div><h3>Найкращий учень місяця з ${LNAME()}ої мови</h3></div><span class="pill gold">${BEST_N} переможців щомісяця</span></div>
     <p class="small muted">Сім учнів, які заробили найбільше балів за місяць, серед усіх учнів ${LNAME()}ої — усіх викладачів, груп, пар і індивідуальних. Правила балів однакові для всіх рівнів. Підсумок — 1-го числа наступного місяця.</p>
     <div class="chips"><button class="chip" aria-pressed="${!sel}" data-act="bestM" data-arg="">${monthName(cm)} · зараз</button>${past.map(x => `<button class="chip" aria-pressed="${sel === x.m}" data-act="bestM" data-arg="${x.m}">🏆 ${monthName(x.m)}</button>`).join("")}</div>
-    ${list.length ? `<ol class="bestlist">${list.map((x, i) => `<li class="${!teacher && x.id === S.uid ? "me" : ""}">${mk(i)}<b>${esc(x.name)}</b>${!teacher && x.id === S.uid ? ` <span class="pill gold" data-en="you">ви</span>` : ""}<span class="num muted">${x.pts} балів</span></li>`).join("")}</ol>`
+    ${list.length ? `<ol class="bestlist">${list.map((x, i) => `<li class="${!teacher && isMe(x.id) ? "me" : ""}">${mk(i)}<b>${esc(x.name)}</b>${!teacher && isMe(x.id) ? ` <span class="pill gold" data-en="you">ви</span>` : ""}<span class="num muted">${x.pts} балів</span></li>`).join("")}</ol>`
       : `<p class="small muted">У цьому місяці ще ніхто не заробив балів — станьте першим!</p>`}
     ${!sel ? `<p class="small muted" style="margin:0">Це поточна гонка: склад може змінитися до кінця місяця.</p>` : `<p class="small muted" style="margin:0">Переможці за ${monthName(sel).toLowerCase()} отримали нагороду «Найкращий учень з китайської мови».</p>`}
   </section>`;
@@ -7593,7 +7691,7 @@ function rankView(teacher, classId){
   const tid = scope.startsWith("t:") ? scope.slice(2) : null, lg = scope.startsWith("lg:") ? Number(scope.slice(3)) : 0;
   const school = scope === "school", cid = scope === "all" || school || tid != null || lg ? "" : scope;
   const list = rankList(r.period, cid, tid, lg, school), top = list.slice(0, 10);
-  const meIdx = !teacher && S.store === "remote" ? list.findIndex(x => x.id === S.uid) : -1;
+  const meIdx = !teacher && S.store === "remote" ? list.findIndex(x => isMe(x.id)) : -1;
   const periods = [["all","За весь час"],["month","Цей місяць"],["week","Цей тиждень"]];
   let scopeCtl = "";
   if (teacher) scopeCtl = `<select class="input" style="width:auto;min-height:38px" data-chg="rankscope" aria-label="Кого показати">${allL() ? "" : `<option value="all" ${scope === "all" ? "selected" : ""}>${SPACES[LANG_CUR].seal} Уся ${LNAME()}а (усі учні)</option>`}<option value="school" ${scope === "school" ? "selected" : ""}>Уся школа (усі мови)</option>
@@ -7604,7 +7702,7 @@ function rankView(teacher, classId){
     <div class="chips lgchips" role="group" aria-label="Ліги за рівнем"><span class="small muted">Ліги:</span>${Object.entries(LEAGUES).map(([k, L]) => `<button class="chip" aria-pressed="${lg === Number(k)}" data-act="rankScope" data-arg="lg:${k}">${L.name}${Number(k) === myLg ? " ★" : ""}</button>`).join("")}</div></div>`;
   const podium = top.slice(0, 3).map((x, i) => `<div class="pod p${i + 1}"><span class="medal">${i + 1}</span><span class="nm">${esc(x.name)}</span><span class="pts num">${x.pts}</span><span class="small muted">балів</span></div>`).join("");
   const mk = i => i === 0 ? `<span class="mk g">1</span>` : i === 1 ? `<span class="mk s">2</span>` : i === 2 ? `<span class="mk b">3</span>` : `<span class="num" style="padding-left:8px">${i + 1}</span>`;
-  const row = (x, i) => `<tr class="${x.id === S.uid && !teacher ? "me" : ""}"><td>${mk(i)}</td><td><b>${esc(x.name)}</b>${school ? ` <span class="pill koraw noi18n">${esc(i18nOn() ? ({zh: "Chinese", ko: "Korean", ja: "Japanese"})[x.lang] || "" : SPACES[x.lang]?.name || "")}</span>` : ""}${x.id === S.uid && !teacher ? ` <span class="pill gold" data-en="you">ви</span>` : ""}</td><td class="n">${x.m}</td><td class="n">${x.c}</td><td class="n">${x.streak}</td><td class="n"><b>${x.pts}</b></td></tr>`;
+  const row = (x, i) => `<tr class="${isMe(x.id) && !teacher ? "me" : ""}"><td>${mk(i)}</td><td><b>${esc(x.name)}</b>${school ? ` <span class="pill koraw noi18n">${esc((x.langs || [x.lang]).map(l => i18nOn() ? ({zh: "Chinese", ko: "Korean", ja: "Japanese"})[l] || "" : SPACES[l]?.name || "").join(" + "))}</span>` : ""}${isMe(x.id) && !teacher ? ` <span class="pill gold" data-en="you">ви</span>` : ""}</td><td class="n">${x.m}</td><td class="n">${x.c}</td><td class="n">${x.streak}</td><td class="n"><b>${x.pts}</b></td></tr>`;
   const table = top.length ? `<div class="tablewrap"><table><thead><tr><th>Місце</th><th>Учасник</th><th class="n">${r.period === "all" ? "Опановано" : "Опановано за період"}</th><th class="n">Правильні відповіді</th><th class="n">Серія днів</th><th class="n">Бали</th></tr></thead><tbody>${top.map(row).join("")}${meIdx >= 10 ? `<tr><td colspan="6" class="small muted" style="text-align:center">…</td></tr>${row(list[meIdx], meIdx)}` : ""}</tbody></table></div>` : emptyBox("榜", "За цей період ще немає результатів", "Рейтинг заповнюється після перших повторень карток і вправ.");
   const mine = teacher ? "" : S.store === "test" ? `<div class="note info"><span>🧪</span><span>Тестовий режим: вас немає в рейтингу, ви бачите справжній рейтинг студентів.</span></div>` : S.store !== "remote" ? `<div class="note"><span>📱</span><span>Ваш прогрес зберігається лише на цьому пристрої, тому вас немає в рейтингу.</span></div>`
     : meIdx >= 0 ? `<div class="note info"><span>⭐</span><span>Ваше місце ${lg ? `у лізі ${LEAGUES[lg].name}` : school ? "серед усіх учнів школи" : cid ? (isPair(S.classes[cid]) ? "у парі" : "у групі") : `серед усіх учнів ${LNAME()}ої мови`}: <b>${meIdx + 1}</b> з ${list.length}.</span></div>` : `<div class="note info"><span>⭐</span><span>Отримайте перші бали, щоб з'явитися в рейтингу.</span></div>`;
@@ -7676,7 +7774,9 @@ async function dbSet(path, body, okMsg){
 }
 const split2 = a => { const [x, y] = String(a).split(":"); return [Number(x), Number(y)]; };
 const ACT = {
+  myLang(a){ switchMyLang(a); },
   async plinkCopy(sid){
+    if (sidAlt(sid)){ toast("Посилання для батьків поки працює лише для основної мови учня"); return; }
     let lk = plinkOf(sid);
     if (!lk){ const id = plinkToken();
       try { await S.db.doc("plinks/" + id).set({sid, by: S.uid || "", at: Date.now()}); lk = {id, sid, at: Date.now()}; (S.plinks = S.plinks || {})[id] = lk; }
@@ -8019,7 +8119,10 @@ const ACT = {
     if (S.delStu !== id){ S.delStu = id; render(); setTimeout(() => { if (S.delStu === id){ S.delStu = null; render(); } }, 6000); return; }
     S.delStu = null;
     // a "deleted" mark instead of an empty row: the student's open tab sees it and does not re-create the profile
-    try { await S.db.doc("students/" + id).set({deleted: true, deletedAt: Date.now(), by: S.uid || ""}); await S.db.doc("progress/" + id).delete().catch(() => {}); toast("Профіль студента видалено"); }
+    try {
+      if (sidAlt(id)){ await stuUpd(id, {deleted: true, deletedAt: Date.now(), by: S.uid || ""}); await progWrite(id, null).catch(() => {}); toast(`Профіль учня з ${LGEN(sidAlt(id))} видалено (інші мови учня залишилися)`); }
+      else { await S.db.doc("students/" + id).set({deleted: true, deletedAt: Date.now(), by: S.uid || ""}); await S.db.doc("progress/" + id).delete().catch(() => {}); toast("Профіль студента видалено"); }
+    }
     catch(e){ toast("Не вдалося видалити"); }
     render();
   },
@@ -8162,6 +8265,25 @@ const FORM = {
     if (me.bankOwn.length >= 300){ toast("У банці вже 300 власних слів"); return; }
     me.bankOwn.push({id: rid("own"), h, p: fd.get("p").trim(), uk, lang: LANG_CUR}); me.bankAdded = (me.bankAdded || 0) + 1; saveMe(); toast("Слово додано до банки"); render();
   },
+  async addLang(f){
+    const fd = new FormData(f), err = $("#al-err"), btn = f.querySelector("button[type=submit]"), L = String(fd.get("lang") || ""), code = String(fd.get("code") || "").trim();
+    if (!LVSETS[L] || !code || !S.uid || S.store !== "remote") return;
+    const fail = t => { if (btn) btn.disabled = false; err.textContent = t; err.hidden = false; };
+    err.hidden = true; if (btn) btn.disabled = true;
+    let c = classByCode(code); if (!c) c = await classByCodeRemote(code);
+    if (!c) return fail("Такого коду немає. Перевірте літери (код пишеться латиницею) або запитайте викладача ще раз.");
+    const known = S.classes[c.id]; if (known && clsLang(known) !== L) return fail(`Це код групи з ${LGEN(clsLang(known))}, а не з ${LGEN(L)}. Оберіть правильну мову.`);
+    if (myLangs().some(x => x.L === L)) return fail("Ця мова вже є у вашому профілі. Щоб змінити групу, перейдіть на неї й змініть групу в профілі.");
+    clearTimeout(saveTimer); try { await flush(); } catch(e){} while (saving) await new Promise(r => setTimeout(r, 80));
+    try {
+      const ref = S.db.doc("students/" + S.uid), r = await ref.get(); if (!r.exists) return fail("Не вдалося знайти ваш профіль. Оновіть сторінку.");
+      const d = r.data(), now = Date.now();
+      const fresh = stuStrip(newProfile({name: d.name, classId: c.id, level: (LVSETS[L] || [])[0] || ""}));
+      d.alt = {...(d.alt || {}), [L]: {...fresh, joinCode: c.code || "", joinBy: "code", assignAt: now}};
+      await ref.set(d);
+      altRemember(L); toast(`${SPACES[L].name} додана!`); setTimeout(() => location.reload(), 500);
+    } catch(e){ fail("Не вдалося додати мову. Перевірте інтернет і спробуйте ще раз."); }
+  },
   async waitCode(f){
     const fd = new FormData(f), err = $("#wc-err"), btn = $("#wc-btn"), code = String(fd.get("code") || "").trim(); if (!code || !S.me || !S.uid) return;
     btn.disabled = true; err.hidden = true;
@@ -8172,7 +8294,9 @@ const FORM = {
   },
   profile(f){
     const fd = new FormData(f), err = $("#pf-err"); const code = fd.get("code").trim().toUpperCase();
-    if (code){ const c = Object.values(S.classes).find(c => (c.code || "").toUpperCase() === code); if (!c){ err.textContent = "Такого коду немає."; err.hidden = false; return; } S.me.classId = c.id; S.me.joinCode = c.code || ""; S.me.joinBy = "code"; S.me.assignAt = Math.max(Date.now(), (S.students[S.uid]?.assignAt || 0) + 1); S.cards = null; S.ex = null; S.level = null; }
+    if (code){ const c = Object.values(S.classes).find(c => (c.code || "").toUpperCase() === code); if (!c){ err.textContent = "Такого коду немає."; err.hidden = false; return; }
+      if (clsLang(c) !== LANG_CUR){ err.textContent = `Це код групи з ${LGEN(clsLang(c))}. Щоб вивчати ще одну мову, додайте її нижче в «Мої мови».`; err.hidden = false; return; }
+      S.me.classId = c.id; S.me.joinCode = c.code || ""; S.me.joinBy = "code"; S.me.assignAt = Math.max(Date.now(), (S.students[meId()]?.assignAt || 0) + 1); S.cards = null; S.ex = null; S.level = null; }
     S.me.name = fd.get("name").trim() || S.me.name; S.me.alias = fd.get("alias").trim(); S.me.useAlias = fd.get("useAlias") === "on"; S.me.level = fd.get("level");
     saveMe(); toast("Профіль збережено"); render();
   }
@@ -8221,7 +8345,7 @@ Object.assign(FORM, {
     const old = hwFb(h.id, sid);
     const pk = "t|" + h.id + "|" + sid, btns = [...f.querySelectorAll("button[type=submit]")]; btns.forEach(b => b.disabled = true);
     const r = phApi() ? await phCommit(pk, `${h.id}/${sid}/t`) : {photos: old?.photos || [], voices: old?.voices || [], added: []}; btns.forEach(b => b.disabled = false); if (!r) return;
-    const body = {hwId: h.id, sid, text: String(fd.get("text") || "").trim().slice(0, 1500), mark: String(fd.get("mark") || "").trim().slice(0, 10), photos: r.photos, voices: r.voices, checked: how === "ok", redo: how === "redo", redos: (old?.redos || 0) + (how === "redo" && !old?.redo ? 1 : 0), at: Date.now(), by: S.uid || ""};
+    const body = {hwId: h.id, sid: baseSid(sid), text: String(fd.get("text") || "").trim().slice(0, 1500), mark: String(fd.get("mark") || "").trim().slice(0, 10), photos: r.photos, voices: r.voices, checked: how === "ok", redo: how === "redo", redos: (old?.redos || 0) + (how === "redo" && !old?.redo ? 1 : 0), at: Date.now(), by: S.uid || ""};
     if (await dbSet("hwfb/" + hwKey(h.id, sid), body, how === "ok" ? "Перевірено" : "Повернуто на доопрацювання")){ S.hwfb = {...(S.hwfb || {}), [hwKey(h.id, sid)]: {...body, id: hwKey(h.id, sid)}}; phDone(pk); S.hwFbEdit = null; render(); }
     else if (r.added.length) phApi().rm(r.added).catch(() => {});
   },
@@ -8282,9 +8406,12 @@ document.addEventListener("change", async e => {
   const c = el.dataset.chg; if (!c) return;
   if (c === "stlevel"){ const id = el.dataset.id, st = S.students[id], v = el.value, upd = {lvo: v, lvoAt: Date.now()};
     if (!classOf(st) && v) upd.level = v;
-    try { await S.db.doc("students/" + id).update(upd); Object.assign(st, upd); toast(v ? "Рівень студента: " + lvName(v) : "Рівень — як у групі"); render(); } catch(err){ toast("Не вдалося змінити рівень"); } }
-  if (c === "assign"){ const id = el.dataset.id; if (!el.value && S.role !== "admin") return; const upd = {classId: el.value, assignAt: Date.now()}; if (S.role === "admin" && !S.students[id]?.classId) upd.joinBy = "admin";
-    try { await S.db.doc("students/" + id).update(upd); if (S.students[id]) Object.assign(S.students[id], upd); toast(el.value ? "Групу змінено" : "Студента прибрано з групи"); render(); } catch(err){ toast("Не вдалося змінити групу — немає прав"); } }
+    try { await stuUpd(id, upd); Object.assign(st, upd); toast(v ? "Рівень студента: " + lvName(v) : "Рівень — як у групі"); render(); } catch(err){ toast("Не вдалося змінити рівень"); } }
+  if (c === "assign"){ const id = el.dataset.id; if (!el.value && S.role !== "admin") return;
+    { const L = sidAlt(id), nc = S.classes[el.value], b = S.stuRaw?.[baseSid(id)], nl = nc ? clsLang(nc) : "";
+      if (nc && (L ? nl !== L : (b?.alt?.[nl] && !b.alt[nl].deleted))){ toast(L ? `Це профіль учня з ${LGEN(L)}: оберіть групу цієї мови` : "У цього учня вже є окремий профіль цієї мови — змініть групу там"); render(); return; } }
+    const upd = {classId: el.value, assignAt: Date.now()}; if (S.role === "admin" && !S.students[id]?.classId) upd.joinBy = "admin";
+    try { await stuUpd(id, upd); if (S.students[id]) Object.assign(S.students[id], upd); toast(el.value ? "Групу змінено" : "Студента прибрано з групи"); render(); } catch(err){ toast("Не вдалося змінити групу — немає прав"); } }
   else if (c === "cskind"){ const a = document.getElementById("cs-age"); if (a) a.innerHTML = ageOpts(el.value, a.value); }
   else if (c === "momonth"){ if (S.medit){ moOpen(S.medit.sid, el.value); render(); } }
   else if (c === "pomopreset"){ const p = pomoLoad(); p.preset = el.value; p.run = false; p.left = pomoLen(p.phase) * 60; p.end = 0; pomoSave(); const w = document.getElementById("pomo"); if (w) w.outerHTML = pomoHtml(); pomoTick(); }
