@@ -779,6 +779,7 @@ button.hwtask:hover{border-color:var(--gold)}.hwtask.static{cursor:default}.hwta
 .txbody{display:flex;flex-direction:column;padding:6px 18px}
 .txs{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed var(--line)}.txs:last-child{border-bottom:0}.txs .iconbtn{margin-top:10px;flex:none}
 .mtmode{display:flex;flex-wrap:wrap;gap:6px}.mtmode label{cursor:pointer}.mtmode input{position:absolute;opacity:0;pointer-events:none}.mtmode span{display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(35,72,63,.18);font-weight:600;font-size:.92rem}.mtmode input:checked+span{background:var(--green, #23483F);color:#fff;border-color:transparent}.mtmode input:focus-visible+span{outline:2px solid var(--gold, #C9A15D);outline-offset:2px}.matform:has(input[name=mode][value=words]:checked) .mt-urlf,.matform:has(input[name=mode][value=words]:checked) .mt-typef{display:none}.matform:has(input[name=mode][value=link]:checked) .mt-wordsnote{display:none}
+.flist{display:grid;gap:6px;margin-top:6px}.frow{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid rgba(35,72,63,.14);border-radius:12px;background:rgba(255,255,255,.6);min-width:0}.frow a,.frow>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.frow.gone a{pointer-events:none;color:var(--muted);text-decoration:line-through}.frow.pend{border-style:dashed}
 .cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
 .mylangsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mylangsw .seg button .han{margin-right:6px}.mylangs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mylangs li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.mylangs .han{font-size:1.5rem;width:1.6em;text-align:center}.mylangs .mlt{flex:1;display:flex;flex-direction:column;min-width:0}
 .txcol{flex:1;min-width:0}.txzh{font-family:var(--f-han);font-size:1.45rem;line-height:2.25;overflow-wrap:anywhere}.txzh[data-act]{cursor:pointer}.txzh[data-act]:hover{color:var(--gold-ink)}
@@ -994,7 +995,7 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
   window.ASIANISH_SB = sb;
   // ---------- фото й голосові домашніх завдань: приватне сховище "hw" (хто що бачить — вирішують правила в базі) ----------
   window.ASIANISH_PHOTO = {
-    async up(path, blob){ const {error} = await sb.storage.from("hw").upload(path, blob, {contentType: String(blob.type || "image/jpeg").split(";")[0], upsert: false}); if (error) throw Object.assign(new Error(error.message), {code: /bucket/i.test(error.message || "") ? "no_bucket" : /mime|type/i.test(error.message || "") ? "no_type" : "error"}); return path; },
+    async up(path, blob){ const {error} = await sb.storage.from("hw").upload(path, blob, {contentType: String(blob.type || "image/jpeg").split(";")[0], upsert: false}); if (error) throw Object.assign(new Error(error.message), {code: /bucket/i.test(error.message || "") ? "no_bucket" : /mime|type/i.test(error.message || "") ? "no_type" : /size|large|exceed/i.test(error.message || "") ? "too_big" : "error"}); return path; },
     async urls(paths){ if (!paths.length) return {}; const {data, error} = await sb.storage.from("hw").createSignedUrls(paths, 3600); if (error) throw new Error(error.message); const o = {}; (data || []).forEach(x => { if (x && x.path && x.signedUrl) o[x.path] = x.signedUrl; }); return o; },
     async rm(paths){ if (!paths.length) return; const {error} = await sb.storage.from("hw").remove(paths); if (error) throw new Error(error.message); }
   };
@@ -4629,6 +4630,7 @@ function hwExtras(h, student){
   return `${h.pages ? `<div class="hwrow"><span class="hwic" aria-hidden="true">书</span><span><b>Підручник:</b> ${esc(h.pages)}</span></div>` : ""}
     ${links.length ? `<div class="hwrow"><span class="hwic" aria-hidden="true">链</span><span class="row" style="gap:6px">${links.map(l => `<a class="btn sm" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.title || hwHost(l.url))} ↗</a>`).join("")}</span></div>` : ""}
     ${h.photos?.length ? `<div class="hwrow"><span class="hwic" aria-hidden="true">图</span><span><b>Фото до завдання:</b>${phGallery(h.photos)}</span></div>` : ""}
+    ${h.files?.length ? `<div class="hwrow"><span class="hwic" aria-hidden="true">📊</span><span><b>Презентації та файли:</b>${fileList(h.files)}</span></div>` : h.filesGone ? `<div class="hwrow"><span class="hwic" aria-hidden="true">📊</span><span class="small muted">Презентації до цього ДЗ видалено автоматично через ${HW_PH_DAYS} днів після терміну здачі.</span></div>` : ""}
     ${hwTasksHtml(h, student)}${false ? `<div class="hwrow"><span class="hwic" aria-hidden="true">练</span><span class="row" style="gap:6px">
       ${L ? (student ? `<button class="btn sm gold" data-act="deckTab" data-arg="${esc(L.id)}">Картки: ${esc(L.title || L.name || "урок")}</button>` : `<span class="pill soft">Картки: ${esc(L.title || L.name || "урок")}</span>`) : ""}
       ${G ? (student ? `<button class="btn sm gold" data-act="hwGram" data-arg="${esc(G.id)}">Граматика: ${esc(G.title)}</button>` : `<span class="pill soft">Граматика: ${esc(G.title)}</span>`) : ""}</span></div>` : ""}`;
@@ -4816,7 +4818,8 @@ function hwEditView(e){
       <div class="field"><label for="hw-text">Завдання</label><textarea class="input" id="hw-text" name="text" rows="6" maxlength="4000" placeholder="Що зробити. Наприклад: вивчити слова уроку 5, скласти 5 речень з 在, прочитати текст уголос.">${esc(e.text)}</textarea></div>
       <div class="field"><label for="hw-pages">Сторінки підручника (необов'язково)</label><input class="input" id="hw-pages" name="pages" maxlength="200" value="${esc(e.pages)}" placeholder="HSK 2 Standard Course, с. 34–36, вправи 2 і 4"></div>
       <div class="field"><label for="hw-links">Посилання — кожне з нового рядка (необов'язково)</label><textarea class="input" id="hw-links" name="links" rows="3" maxlength="4000" placeholder="Відео про тони | https://youtube.com/…&#10;https://miro.com/…">${esc((e.links || []).map(l => (l.title ? l.title + " | " : "") + l.url).join("\n"))}</textarea><span class="hint">Формат: «назва | посилання» або просто посилання.</span>${hwMatPicker(e)}</div>
-      ${phApi() ? `<div class="field"><label>Фото до завдання (необов'язково)</label><span class="hint">Сфотографуйте або заскріньте сторінку підручника чи вправу — учні відкриють фото прямо в ДЗ.</span>${phField(hwPhKey(e), e.photos)}</div>` : ""}
+      ${phApi() ? `<div class="field"><label>Фото до завдання (необов'язково)</label><span class="hint">Сфотографуйте або заскріньте сторінку підручника чи вправу — учні відкриють фото прямо в ДЗ.</span>${phField(hwPhKey(e), e.photos)}</div>
+      <div class="field"><label>Презентації та файли (необов'язково)</label><span class="hint">Учні відкриють чи завантажать їх прямо з ДЗ.</span>${fileField(hwPhKey(e), e.files)}</div>` : ""}
       ${hwTaskBuilder(e)}
       <div class="field"><label for="hw-ans">Як здавати</label><select class="input" id="hw-ans" name="answer"><option value="text" ${e.answer !== "check" ? "selected" : ""}>Письмова відповідь (текст і/або посилання)</option><option value="check" ${e.answer === "check" ? "selected" : ""}>Достатньо позначити «Виконано»</option></select></div>
       <label class="hwchk"><input type="checkbox" name="hidden" ${e.hidden ? "checked" : ""}> Приховати від учнів (чернетка)</label>
@@ -4939,7 +4942,7 @@ async function phLoad(){
   ps.forEach(p => S.phUrl[p] = null);
   let o = {}; try { o = await phApi().urls(ps); } catch(e){}
   ps.forEach(p => S.phUrl[p] = o[p] || "");
-  document.querySelectorAll("[data-ph]").forEach(im => { const u = S.phUrl[im.dataset.ph]; if (u){ if (!im.getAttribute("src")) im.src = u; im.closest("a")?.setAttribute("href", u); } else if (u === "") im.closest(".ph,.vrow")?.classList.add("gone"); });
+  document.querySelectorAll("[data-ph]").forEach(im => { const u = S.phUrl[im.dataset.ph]; if (u){ if (!im.getAttribute("src")) im.src = u; im.closest("a")?.setAttribute("href", u); } else if (u === "") im.closest(".ph,.vrow,.frow")?.classList.add("gone"); });
 }
 // saved photos; with a key they get ✕ (removed when the form is sent)
 function phGallery(paths, key){
@@ -4959,6 +4962,47 @@ const phSavedOf = k => { const [kind, hid, sid] = k.split("|"); return (kind ===
 const vPend = k => (S.hwVPend ||= {})[k] ||= [];
 const vSavedOf = k => { const [kind, hid, sid] = k.split("|"); return (kind === "s" ? hwSub(hid, S.uid)?.voices : hwFb(hid, sid)?.voices) || []; };
 const vCount = k => vSavedOf(k).filter(v => !phDrop(k).has(v.p)).length + vPend(k).length;
+// ---------- presentations & documents attached by the teacher to a homework task (same private storage, removed 45 days after the due date) ----------
+const HW_F_MB = 50, HW_F_EXT = {pdf: "application/pdf", ppt: "application/vnd.ms-powerpoint", pps: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", ppsx: "application/vnd.openxmlformats-officedocument.presentationml.slideshow", key: "application/vnd.apple.keynote", odp: "application/vnd.oasis.opendocument.presentation", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"};
+const fExt = n => (String(n || "").toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || "";
+const fPend = k => (S.hwFPend ||= {})[k] ||= [];
+const fmtMB = b => b >= 1048576 ? (b / 1048576).toFixed(b >= 10485760 ? 0 : 1).replace(".", ",") + " МБ" : Math.max(1, Math.round((b || 0) / 1024)) + " КБ";
+const fIcon = n => /^(pdf)$/.test(fExt(n)) ? "📕" : /^(pptx?|ppsx?|key|odp)$/.test(fExt(n)) ? "📊" : /^(docx?)$/.test(fExt(n)) ? "📄" : /^(xlsx?)$/.test(fExt(n)) ? "📗" : "📎";
+function fileList(files, key){
+  const drop = key ? phDrop(key) : null, list = (files || []).filter(f => f && f.p && (!drop || !drop.has(f.p)));
+  if (!list.length) return "";
+  return `<div class="flist">${list.map(f => { const u = phSrc(f.p); return `<div class="frow${S.phUrl?.[f.p] === "" ? " gone" : ""}"><span aria-hidden="true">${fIcon(f.n)}</span><a data-ph="${esc(f.p)}" ${u ? `href="${esc(u)}"` : ""} target="_blank" rel="noopener noreferrer" download="${esc(f.n || "file")}">${esc(f.n || "Файл")}</a><span class="small muted num">${fmtMB(f.s)}</span>${key ? `<button type="button" class="phx" data-act="phDrop" data-arg="${esc(key)}|${esc(f.p)}" aria-label="Прибрати файл">✕</button>` : ""}</div>`; }).join("")}</div>`;
+}
+function fPendHtml(k){ return fPend(k).map((x, i) => `<div class="frow pend"><span aria-hidden="true">${fIcon(x.n)}</span><span>${esc(x.n)}</span><span class="small muted num">${fmtMB(x.s)}</span><button type="button" class="phx" data-act="fPendDel" data-arg="${esc(k)}|${i}" aria-label="Прибрати файл">✕</button></div>`).join(""); }
+function fileField(k, saved){
+  return `<div class="field">${fileList(saved, k)}<div class="flist" data-fbox="${esc(k)}">${fPendHtml(k)}</div>
+    <div class="row" style="gap:8px;align-items:center"><label class="btn sm phadd">📊 Додати презентацію чи файл<input type="file" multiple accept="${Object.keys(HW_F_EXT).map(x => "." + x).join(",")}" data-fin="${esc(k)}" class="sr-only"></label>
+    <span class="hint">PDF, PowerPoint, Keynote, Word, Excel · до ${HW_F_MB} МБ кожен · видаляються автоматично через ${HW_PH_DAYS} днів після терміну здачі</span></div></div>`;
+}
+document.addEventListener("change", e => {
+  const inp = e.target.closest?.("[data-fin]"); if (!inp) return;
+  const k = inp.dataset.fin, files = [...inp.files]; inp.value = "";
+  if (!phApi()){ toast("Файли тут недоступні"); return; }
+  const bad = [];
+  for (const f of files){
+    if (!HW_F_EXT[fExt(f.name)]) { bad.push(`«${f.name}» — такий формат не підтримується`); continue; }
+    if (f.size > HW_F_MB * 1048576){ bad.push(`«${f.name}» більший за ${HW_F_MB} МБ — збережіть як PDF або стисніть фото в презентації`); continue; }
+    fPend(k).push({file: f, n: f.name.slice(0, 120), s: f.size});
+  }
+  const box = document.querySelector(`[data-fbox="${CSS.escape(k)}"]`); if (box) box.innerHTML = fPendHtml(k);
+  if (bad.length) toast(bad[0]);
+});
+async function fCommit(k, prefix, saved){
+  const drop = phDrop(k), files = (saved || []).filter(f => f && !drop.has(f.p)), added = [];
+  const rnd = i => Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5);
+  let i = 0;
+  for (const x of fPend(k)){
+    const ext = fExt(x.n), path = `${prefix}-f${rnd(i++)}.${ext}`;
+    try { await phApi().up(path, new Blob([x.file], {type: HW_F_EXT[ext] || "application/octet-stream"})); added.push(path); files.push({p: path, n: x.n, s: x.s}); }
+    catch(e){ toast(e.code === "no_type" || e.code === "no_bucket" ? "Презентації ще не підключені: адміністраторці треба один раз запустити asianish-hw-files.sql у Supabase" : e.code === "too_big" ? `Файл «${x.n}» завеликий для сховища` : `Не вдалося завантажити «${x.n}». Перевірте інтернет і спробуйте ще раз`); if (added.length) phApi().rm(added).catch(() => {}); return null; }
+  }
+  return {files, added};
+}
 const fmtSec = n => Math.floor((n || 0) / 60) + ":" + String((n || 0) % 60).padStart(2, "0");
 function voiceList(list, key){
   const drop = key ? phDrop(key) : null; list = (list || []).filter(v => v && v.p && (!drop || !drop.has(v.p)));
@@ -5022,19 +5066,24 @@ async function phCommit(k, prefix){
   }
   return {photos, voices, added};
 }
-function phReset(k){ (S.hwPend?.[k] || []).forEach(x => URL.revokeObjectURL(x.url)); (S.hwVPend?.[k] || []).forEach(x => URL.revokeObjectURL(x.url)); if (S.hwPend) delete S.hwPend[k]; if (S.hwVPend) delete S.hwVPend[k]; if (S.hwDrop) delete S.hwDrop[k]; }
-function phDone(k){ const gone = [...phDrop(k)]; phPend(k).forEach(x => URL.revokeObjectURL(x.url)); vPend(k).forEach(x => URL.revokeObjectURL(x.url)); delete S.hwPend[k]; delete S.hwVPend[k]; delete S.hwDrop[k]; if (gone.length && phApi()) phApi().rm(gone).catch(() => {}); }
+function phReset(k){ if (S.hwFPend) delete S.hwFPend[k]; (S.hwPend?.[k] || []).forEach(x => URL.revokeObjectURL(x.url)); (S.hwVPend?.[k] || []).forEach(x => URL.revokeObjectURL(x.url)); if (S.hwPend) delete S.hwPend[k]; if (S.hwVPend) delete S.hwVPend[k]; if (S.hwDrop) delete S.hwDrop[k]; }
+function phDone(k){ if (S.hwFPend) delete S.hwFPend[k]; const gone = [...phDrop(k)]; phPend(k).forEach(x => URL.revokeObjectURL(x.url)); vPend(k).forEach(x => URL.revokeObjectURL(x.url)); delete S.hwPend[k]; delete S.hwVPend[k]; delete S.hwDrop[k]; if (gone.length && phApi()) phApi().rm(gone).catch(() => {}); }
 // staff: 60 days after a check, the photos of that answer are removed from storage (comment and mark stay)
 async function phCleanup(){
   if (S.phCleaned || !S.isTeacher || !phApi() || !S.hwfb || !S.hwsub) return; S.phCleaned = true;
-  const lim = Date.now() - HW_PH_DAYS * 864e5;
+  const lim = Date.now() - HW_PH_DAYS * 864e5, limDay = new Date(lim).toISOString().slice(0, 10);
+  for (const h of Object.values(S.hw || {})){
+    if (!h.files?.length || h.filesGone || !((h.due || h.date || "9999") < limDay)) continue;
+    if (S.role !== "admin" && h.createdBy !== S.uid && h.teacherId !== staffTid()) continue;
+    try { await phApi().rm(h.files.map(f => f.p)); const body = {...h, files: [], filesGone: true}; delete body.id; await S.db.doc("homework/" + h.id).set(body); } catch(e){}
+  }
   for (const fb of Object.values(S.hwfb)){
     if (!fb.checked || fb.photosGone || !(fb.at < lim)) continue;
     const sb = S.hwsub[fb.id], paths = [...(sb?.photos || []), ...(fb.photos || []), ...(sb?.voices || []).map(v => v.p), ...(fb.voices || []).map(v => v.p)]; if (!paths.length) continue;
     try { await phApi().rm(paths); const body = {...fb, photos: [], voices: [], photosGone: true}; delete body.id; await S.db.doc("hwfb/" + fb.id).set(body); } catch(e){ break; }
   }
 }
-document.addEventListener("error", e => { if (e.target?.dataset?.ph != null) e.target.closest(".ph,.vrow")?.classList.add("gone"); }, true);
+document.addEventListener("error", e => { if (e.target?.dataset?.ph != null) e.target.closest(".ph,.vrow,.frow")?.classList.add("gone"); }, true);
 const phGoneNote = `<div class="small muted">Фото й голосові видалено автоматично через ${HW_PH_DAYS} днів після перевірки. Коментар і оцінка збережені.</div>`;
 // homework award values for the signed-in student (her tasks, answers and the teacher's checks)
 function hwAchValues(){
@@ -8198,9 +8247,10 @@ const ACT = {
   hwBack(){ if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwSel = null; S.hwEdit = null; S.hwFbEdit = null; render(); },
   hwEditT(id){ const h = S.hw?.[id]; if (!h) return; phReset("h|" + id); S.hwEdit = {...h, classIds: [...(h.classIds || [])], sids: [...(h.sids || [])], links: [...(h.links || [])], tasks: hwTasks(h).map(t => ({...t})), lessonId: "", gramId: "", addKind: "text"}; render(); window.scrollTo(0, 0); },
   hwCancel(){ if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwEdit = null; render(); },
-  phDrop(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), p = a.slice(i + 1); phDrop(k).add(p); document.querySelectorAll("[data-ph]").forEach(im => { if (im.dataset.ph === p) im.closest(".ph,.vrow")?.remove(); }); toast("Прибрано. Збережіть, щоб зміни застосувалися"); },
+  phDrop(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), p = a.slice(i + 1); phDrop(k).add(p); document.querySelectorAll("[data-ph]").forEach(im => { if (im.dataset.ph === p) im.closest(".ph,.vrow,.frow")?.remove(); }); toast("Прибрано. Збережіть, щоб зміни застосувалися"); },
   vPendDel(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), n = Number(a.slice(i + 1)), L = vPend(k); const [x] = L.splice(n, 1); if (x) URL.revokeObjectURL(x.url); vBoxUpd(k); },
   recToggle(k){ if (S.rec){ const same = S.rec.k === k; recStop(); if (same) return; } recStart(k); },
+  fPendDel(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), n = Number(a.slice(i + 1)); fPend(k).splice(n, 1); const box = document.querySelector(`[data-fbox="${CSS.escape(k)}"]`); if (box) box.innerHTML = fPendHtml(k); },
   phPendDel(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), n = Number(a.slice(i + 1)), L = phPend(k); const [x] = L.splice(n, 1); if (x) URL.revokeObjectURL(x.url); const box = document.querySelector(`[data-phbox="${CSS.escape(k)}"]`); if (box) box.innerHTML = phPendHtml(k); },
   hwFbEdit(sid){ S.hwFbEdit = sid || null; render(); setTimeout(() => document.getElementById("hwf-t")?.focus(), 30); },
   async hwDel(id){
@@ -8437,9 +8487,9 @@ Object.assign(FORM, {
     if (e.due && e.due < e.date){ toast("Термін здачі раніше за дату завдання"); return; }
     const id = e.id || rid("hw-"), old = S.hw?.[id], pk = hwPhKey(e);
     let ph = {photos: old?.photos || [], added: []};
-    if (phApi()){ const btn = f.querySelector("button[type=submit]"); if (btn){ btn.disabled = true; if (phPend(pk).length) btn.textContent = "Завантажую…"; } ph = await phCommit(pk, `${id}/task/t`); if (btn){ btn.disabled = false; btn.textContent = e.id ? "Зберегти" : "Задати ДЗ"; } if (!ph) return; }
+    if (phApi()){ const btn = f.querySelector("button[type=submit]"); if (btn){ btn.disabled = true; if (phPend(pk).length) btn.textContent = "Завантажую…"; } if (fPend(pk).length) btn && (btn.textContent = "Завантажую…"); ph = await phCommit(pk, `${id}/task/t`); if (ph){ const fr = await fCommit(pk, `${id}/task/t`, old?.files || e.files || []); if (!fr){ if (ph.added.length) phApi().rm(ph.added).catch(() => {}); ph = null; } else { ph.files = fr.files; ph.added = [...ph.added, ...fr.added]; } } if (btn){ btn.disabled = false; btn.textContent = e.id ? "Зберегти" : "Задати ДЗ"; } if (!ph) return; }
     const tid = staffTid() || S.classes[e.classIds[0]]?.teacherId || S.classes[S.students[e.sids[0]]?.classId]?.teacherId || "";
-    const body = {title: e.title, classIds: e.classIds, sids: e.sids, date: e.date, due: e.due, text: e.text, pages: e.pages, links: e.links, lessonId: "", gramId: "", tasks: (e.tasks || []).map(t => ({id: String(t.id), k: t.k, ...(t.src ? {src: String(t.src)} : {}), ...(t.type ? {type: String(t.type)} : {}), ...(t.g ? {g: String(t.g)} : {})})), answer: e.answer, hidden: e.hidden, photos: ph.photos,
+    const body = {title: e.title, classIds: e.classIds, sids: e.sids, date: e.date, due: e.due, text: e.text, pages: e.pages, links: e.links, lessonId: "", gramId: "", tasks: (e.tasks || []).map(t => ({id: String(t.id), k: t.k, ...(t.src ? {src: String(t.src)} : {}), ...(t.type ? {type: String(t.type)} : {}), ...(t.g ? {g: String(t.g)} : {})})), answer: e.answer, hidden: e.hidden, photos: ph.photos, files: ph.files || (old?.files || []).filter(f => !phDrop(pk).has(f.p)), ...(old?.filesGone && !(ph.files || []).length ? {filesGone: true} : {}),
       teacherId: old?.teacherId || tid, createdBy: old?.createdBy || S.uid || "", createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()};
     if (await dbSet("homework/" + id, body, e.id ? "Збережено" : "ДЗ задано")){ S.hw = {...(S.hw || {}), [id]: {...body, id}}; phDone(pk); S.hwEdit = null; S.hwSel = id; render(); window.scrollTo(0, 0); }
     else if (ph.added.length) phApi().rm(ph.added).catch(() => {});
