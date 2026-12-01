@@ -1005,6 +1005,16 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
   const split = path => { const i = path.indexOf("/"); const t = path.slice(0, i), id = path.slice(i + 1); if (!TABLES.has(t) || !id) throw err("bad path " + path, "invalid"); return [t, id]; };
   const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
   const cache = {};
+  // Lessons and grammar (~6 MB) are kept in the browser between visits: the cabinet opens at once from the saved copy
+  // and the fresh copy is fetched in the background. Rules in the database still decide what each person receives.
+  let CUID = "";
+  const IDB = (() => { let p = null;
+    const open = () => p ||= new Promise((res, rej) => { try { const r = indexedDB.open("asianish-cache", 1); r.onupgradeneeded = () => r.result.createObjectStore("t"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch(e){ rej(e); } });
+    return {
+      async get(k){ try { const d = await open(); return await new Promise(res => { const q = d.transaction("t").objectStore("t").get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch(e){ return null; } },
+      async put(k, v){ try { const d = await open(); await new Promise(res => { const tx = d.transaction("t", "readwrite"); tx.objectStore("t").put(v, k); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; }); } catch(e){} }
+    }; })();
+  const CACHED = new Set(["lessons", "grammar"]);
   function emit(c){ if (c.timer) return; c.timer = setTimeout(() => { c.timer = 0; c.ls.forEach(l => l.fire()); }, 0); }
   async function fetchRow(t, id){
     const {data, error} = await sb.from(t).select("id,data").eq("id", id).maybeSingle();
@@ -1021,15 +1031,24 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
       } catch(e){}
     }).subscribe();
     (async () => {
-      try {
+      const ck = CACHED.has(t) && CUID ? CUID + "/" + t + "/v1" : "";
+      const freshP = (async () => {
+        const fresh = new Map();
         for (let from = 0; ; from += 1000){
           const {data, error} = await sb.from(t).select("id,data").order("id").range(from, from + 999);
           if (error) throw err(error);
-          data.forEach(r => c.rows.set(r.id, r.data));
+          data.forEach(r => fresh.set(r.id, r.data));
           if (data.length < 1000) break;
         }
-        c.ready = true; emit(c);
-      } catch(e){ c.error = e; c.ls.forEach(l => l.fail && l.fail(e)); }
+        return fresh;
+      })();
+      freshP.catch(() => {});
+      if (ck){ const hit = await IDB.get(ck); if (hit && Array.isArray(hit.rows) && !c.fresh && !c.ready){ hit.rows.forEach(([id, d]) => c.rows.set(id, d)); c.ready = true; emit(c); } }
+      try {
+        const fresh = await freshP;
+        c.rows = fresh; c.fresh = true; c.ready = true; c.error = null; emit(c);
+        if (ck) IDB.put(ck, {at: Date.now(), rows: [...fresh]});
+      } catch(e){ if (!c.ready){ c.error = e; c.ls.forEach(l => l.fail && l.fail(e)); } }
     })();
     return c;
   }
@@ -1127,7 +1146,7 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
   // ---------- вхід ----------
   let ME = null;
   async function startApp(session){
-    const u = session.user;
+    const u = session.user; CUID = u.id || "";
     let role = "student";
     try { const {data} = await sb.from("roles").select("role").eq("user_id", u.id).maybeSingle(); if (data?.role) role = data.role; } catch(e){}
     ME = {id: u.id, email: u.email || "", name: u.user_metadata?.full_name || u.user_metadata?.name || "", role};
@@ -1859,6 +1878,7 @@ async function boot(){
   c.use("sample").then(s => { if (s && typeof s.json === "function"){ const j = s.json.bind(s); s = Object.assign(Object.create(s), {json: (p, o) => j(aiLang(p), o)}); } S.sample = s; if (S.view.name === "edit") render(); });
   c.use("downloads").then(d => { S.downloads = d; });
   if (!db){ S.phase = "offline"; render(); return; }
+  S.bootAt = Date.now(); setTimeout(() => { if (S.phase === "loading") render(); }, 5000); setTimeout(() => { if (S.phase === "loading"){ S.loadSlow = true; render(); } }, 60000);
   const fail = e => { if (e && e.code === "revoked"){ S.phase = "offline"; render(); } };
   db.doc("settings/main").onSnapshot(s => { S.settings = s.exists ? s.data() : {}; S.loaded.settings = true; onData(); }, fail);
   db.collection("cvocab").onSnapshot(q => { S.cvocab = {}; q.docs.forEach(d => S.cvocab[d.id] = {...d.data(), id: d.id}); S.loaded.cvocab = true; onData(); }, fail);
@@ -2239,7 +2259,7 @@ function render(){
   locAll();
   renderWho();
   const app = $("#app"); let html; const tySnapNow = tySnap();
-  if (S.phase === "loading") html = `<div class="loading"><span class="han">学</span>Завантаження платформи…</div>`;
+  if (S.phase === "loading") html = `<div class="loading"><span class="han">学</span>Завантаження платформи…${S.bootAt && Date.now() - S.bootAt > 4500 ? `<span class="small muted" style="display:block;margin-top:10px;max-width:40ch;text-align:center">Перший вхід на пристрої може тривати до хвилини, адже завантажуються уроки й граматика. Наступні входи будуть швидкими.</span>` : ""}${S.loadSlow ? `<button class="btn" style="margin-top:14px" data-act="reloadPage">Оновити сторінку</button>` : ""}</div>`;
   else if (S.phase === "offline") html = offlineView();
   else if (S.phase === "parent") html = parentView();
   else if (staffUI()) html = teacherView();
@@ -7852,6 +7872,7 @@ async function dbSet(path, body, okMsg){
 const split2 = a => { const [x, y] = String(a).split(":"); return [Number(x), Number(y)]; };
 const ACT = {
   myLang(a){ switchMyLang(a); },
+  reloadPage(){ location.reload(); },
   async plinkCopy(sid){
     if (sidAlt(sid)){ toast("Посилання для батьків поки працює лише для основної мови учня"); return; }
     let lk = plinkOf(sid);
