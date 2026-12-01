@@ -2475,11 +2475,17 @@ function nocodeHtml(){
   const un = Object.entries(S.students).filter(([id, st]) => st && !st.deleted && (!st.classId || !S.classes[st.classId]) && !isStaffId(id) && st.name)
     .sort((a, b) => String(b[1].joinedAt || "").localeCompare(String(a[1].joinedAt || "")));
   if (!un.length) return "";
-  const opts = `<option value="">Призначити в групу чи до викладача…</option>` + ["zh", "ko", "ja"].map(l => Object.values(S.teachers).filter(t => tLang(t) === l).sort((a, b) => String(a.name).localeCompare(b.name, "uk"))
-    .map(t => { const cs = classesOf(t.id); return cs.length ? `<optgroup label="${esc(SPACES[l].seal + " " + t.name)}">${cs.map(c => `<option value="${esc(c.id)}">${esc(c.name)} · ${esc(lvName(c.course || "HSK1"))}${c.kind === "individual" ? " · індив." : ""}</option>`).join("")}</optgroup>` : ""; }).join("")).join("");
+  // the student's own language first, then the other languages — each group is labelled with its language
+  const LSH = {zh: "Китайська", ko: "Корейська", ja: "Японська"};
+  // all languages here, whatever language space the administrator is in right now
+  const allCls = Object.values(S.classes).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(b.name, "uk"));
+  const optsFor = l => Object.values(S.teachers).filter(t => tLang(t) === l).sort((a, b) => String(a.name).localeCompare(b.name, "uk"))
+    .map(t => { const cs = allCls.filter(c => (c.teacherId || "") === t.id); return cs.length ? `<optgroup label="${esc(SPACES[l].seal + " " + LSH[l] + " · " + t.name)}">${cs.map(c => `<option value="${esc(c.id)}">${esc(c.name)} · ${esc(lvName(c.course || LVSETS[l][0]))}${c.kind === "individual" ? " · індив." : ""}</option>`).join("")}</optgroup>` : ""; }).join("");
+  const byL = {zh: optsFor("zh"), ko: optsFor("ko"), ja: optsFor("ja")};
+  const optsOf = st => { const first = st.level ? lvLang(st.level) : "zh"; return `<option value="">Призначити в групу чи до викладача…</option>` + [first, ...["zh", "ko", "ja"].filter(l => l !== first)].map(l => byL[l]).join(""); };
   const rows = un.map(([id, st]) => `<tr><td><b>${esc(st.name)}</b>${st.alias ? `<div class="small muted">псевдонім: ${esc(st.alias)}</div>` : ""}</td>
       <td>${st.joinedAt ? fmtDate(st.joinedAt) : "—"}</td><td>${st.level ? esc(lvName(st.level)) + " " + langPill(lvLang(st.level)) : "не вказав"}</td>
-      <td><select class="input" style="min-height:34px;padding:4px 8px;width:auto;max-width:280px" data-chg="assign" data-id="${esc(id)}" aria-label="Група для ${esc(st.name)}">${opts}</select></td>
+      <td><select class="input" style="min-height:34px;padding:4px 8px;width:auto;max-width:280px" data-chg="assign" data-id="${esc(id)}" aria-label="Група для ${esc(st.name)}">${optsOf(st)}</select></td>
       <td><button class="btn sm ${S.delStu === id ? "danger" : "ghost"}" data-act="delStu" data-arg="${esc(id)}">${S.delStu === id ? "Точно видалити?" : "Видалити"}</button></td></tr>`).join("");
   return `<section id="nocode" class="stack" style="gap:10px"><div class="sh"><h2>Нові учні без коду</h2><span class="pill warn num">${un.length}</span></div>
     <p class="small muted" style="margin:0;max-width:72ch">Зареєструвалися без коду від викладача. Їх бачите лише ви: викладачі не бачать їх і не отримують сповіщень, доки ви не призначите людину в групу. Незнайомих можна видалити.</p>
