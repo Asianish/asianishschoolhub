@@ -4936,13 +4936,16 @@ async function phCompress(file){
   } finally { URL.revokeObjectURL(url); }
 }
 let phQ = new Set(), phT = 0;
-function phSrc(p){ const u = (S.phUrl ||= {})[p]; if (u === undefined){ phQ.add(p); clearTimeout(phT); phT = setTimeout(phLoad, 0); } return u || ""; }
+// a private link to a photo, voice or file lives 1 hour: older ones are fetched again (a tab left open before the lesson must still show them)
+const PH_TTL = 50 * 60e3;
+function phSrc(p){ S.phUrl ||= {}; S.phAt ||= {}; if (S.phUrl[p] && Date.now() - (S.phAt[p] || 0) > PH_TTL) delete S.phUrl[p];
+  const u = S.phUrl[p]; if (u === undefined){ phQ.add(p); clearTimeout(phT); phT = setTimeout(phLoad, 0); } return u || ""; }
 async function phLoad(){
   const ps = [...phQ].filter(p => S.phUrl[p] === undefined); phQ.clear(); if (!ps.length || !phApi()) return;
   ps.forEach(p => S.phUrl[p] = null);
   let o = {}; try { o = await phApi().urls(ps); } catch(e){}
-  ps.forEach(p => S.phUrl[p] = o[p] || "");
-  document.querySelectorAll("[data-ph]").forEach(im => { const u = S.phUrl[im.dataset.ph]; if (u){ if (!im.getAttribute("src")) im.src = u; im.closest("a")?.setAttribute("href", u); } else if (u === "") im.closest(".ph,.vrow,.frow")?.classList.add("gone"); });
+  ps.forEach(p => { S.phUrl[p] = o[p] || ""; (S.phAt ||= {})[p] = Date.now(); });
+  document.querySelectorAll("[data-ph]").forEach(im => { const u = S.phUrl[im.dataset.ph]; if (u){ if (!im.getAttribute("src") && im.tagName !== "A") im.src = u; im.closest("a")?.setAttribute("href", u); } else if (u === "") im.closest(".ph,.vrow,.frow")?.classList.add("gone"); });
 }
 // saved photos; with a key they get ✕ (removed when the form is sent)
 function phGallery(paths, key){
@@ -5083,7 +5086,21 @@ async function phCleanup(){
     try { await phApi().rm(paths); const body = {...fb, photos: [], voices: [], photosGone: true}; delete body.id; await S.db.doc("hwfb/" + fb.id).set(body); } catch(e){ break; }
   }
 }
-document.addEventListener("error", e => { if (e.target?.dataset?.ph != null) e.target.closest(".ph,.vrow,.frow")?.classList.add("gone"); }, true);
+// a photo or voice that failed (an expired link, a network hiccup): one fresh attempt before it is shown as removed
+document.addEventListener("error", e => {
+  const el = e.target, p = el?.dataset?.ph; if (p == null) return;
+  if (!el.dataset.retry && phApi()){ el.dataset.retry = "1"; el.removeAttribute("src"); if (S.phUrl) delete S.phUrl[p]; phQ.add(p); clearTimeout(phT); phT = setTimeout(phLoad, 300); return; }
+  el.closest(".ph,.vrow,.frow")?.classList.add("gone");
+}, true);
+// opening a photo or file from a page left open for a while: get a fresh link first
+document.addEventListener("click", async e => {
+  const a = e.target.closest?.("a"); if (!a) return;
+  const p = a.dataset.ph || a.querySelector("[data-ph]")?.dataset.ph; if (!p || !phApi()) return;
+  if (S.phUrl?.[p] && Date.now() - (S.phAt?.[p] || 0) < PH_TTL) return;
+  e.preventDefault(); const w = window.open("", "_blank");
+  try { const o = await phApi().urls([p]); const u = o[p]; if (!u) throw 0; S.phUrl[p] = u; (S.phAt ||= {})[p] = Date.now(); a.href = u; if (w) w.location.href = u; else location.href = u; }
+  catch(_){ if (w) w.close(); toast("Не вдалося відкрити. Перевірте інтернет і спробуйте ще раз"); }
+}, true);
 const phGoneNote = `<div class="small muted">Фото й голосові видалено автоматично через ${HW_PH_DAYS} днів після перевірки. Коментар і оцінка збережені.</div>`;
 // homework award values for the signed-in student (her tasks, answers and the teacher's checks)
 function hwAchValues(){
