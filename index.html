@@ -1606,6 +1606,8 @@ function speakNet(text, lang){
   next();
 }
 const NET_ONLY = {};
+// the person's choice of voice (profile → «Озвучення»): auto, the online voice, or only the device's own voice
+const voicePref = () => { try { return localStorage.getItem("asianish.voice") || "auto"; } catch(e){ return "auto"; } };
 // Text for the voice: drop dictionary notation that a voice would read aloud (～, A/B alternatives, notes in brackets).
 function sayClean(t){
   t = String(t || "").trim();
@@ -1628,11 +1630,12 @@ function speak(text){
   const has = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
   // Unlock the audio element inside the click (iPad / iPhone allow sound only after a tap).
   if (!ttsAudio){ try { const a = ttsEl(); a.src = TTS_SILENT; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch(e){} }
-  if (!has){ speakNet(text, lang); return; }
+  const pref = voicePref();
+  if (!has || pref === "net"){ speakNet(text, lang); return; }
   try {
     if (ko ? !koVoice : ja ? !jaVoice : !zhVoice) pickZhVoice();
     const vv = ko ? koVoice : ja ? jaVoice : zhVoice, known = (speechSynthesis.getVoices() || []).length > 0;
-    if ((known && !vv) || NET_ONLY[lang]){ speakNet(text, lang); return; }
+    if (pref !== "dev" && ((known && !vv) || NET_ONLY[lang])){ speakNet(text, lang); return; }
     const u = new SpeechSynthesisUtterance(text); u.lang = String(vv?.lang || (ko ? "ko-KR" : ja ? "ja-JP" : "zh-CN")).replace("_", "-");
     u.rate = /Natural|Neural|Online|Google/i.test(vv?.name || "") ? .9 : .82;
     if (vv) try { u.voice = vv; } catch(e){}
@@ -4123,9 +4126,25 @@ async function switchMyLang(alt){
   S.me = null; S.store = null; syncMe(); langReset(); S.gram = null; S.gdrill = null; S.view = {tab: "dash"}; S.achInit = false;
   render(); window.scrollTo(0, 0); achInit();
 }
+function voicePanel(){
+  const v = voicePref(), opt = (k, t, d) => `<label class="check msrow"><input type="radio" name="voice" value="${k}" ${v === k ? "checked" : ""} data-chg="voicePref"> <span><b>${t}</b> <span class="small muted">${d}</span></span></label>`;
+  const test = {zh: "你好", ko: "안녕하세요", ja: "こんにちは"}[LANG_CUR] || "你好";
+  return `<section class="panel stack" style="max-width:640px;gap:10px"><h2>Озвучення</h2>
+    <p class="small muted" style="margin:0">Не чути звук біля слів? Натисніть «Перевірити звук». Якщо тихо, оберіть «Онлайн-голос» і перевірте ще раз.</p>
+    <div class="row"><button class="btn" type="button" data-act="speak" data-say="${esc(test)}">🔊 Перевірити звук</button></div>
+    <div class="stack" style="gap:2px">${opt("auto", "Автоматично", "— голос пристрою, а якщо його немає, то онлайн-голос")}${opt("net", "Онлайн-голос", "— працює на будь-якому телефоні й комп'ютері, потрібен інтернет")}${opt("dev", "Лише голос пристрою", "— без інтернету, якщо на пристрої встановлено цю мову")}</div>
+    <details class="small"><summary style="cursor:pointer;font-weight:600">Усе одно тихо? Перевірте це</summary><ul style="margin:8px 0 0;padding-left:20px;line-height:1.6">
+      <li>Гучність пристрою: на Android натисніть кнопку гучності й підніміть повзунок <b>«Мультимедіа»</b> (не дзвінок).</li>
+      <li>Режим «Без звуку» чи «Не турбувати» вимкнено, навушники Bluetooth не підключені до іншого пристрою.</li>
+      <li>Звук сайту не вимкнено: у Chrome натисніть значок ліворуч від адреси → «Налаштування сайту» → «Звук» → «Дозволити». Або клацніть правою кнопкою по вкладці й перевірте, що немає пункту «Увімкнути звук сайту».</li>
+      <li>Відкрийте сайт у Chrome, а не всередині Instagram чи Telegram.</li>
+      <li>Блокувальник реклами чи VPN може блокувати онлайн-голос: спробуйте вимкнути їх для цього сайту.</li>
+    </ul></details>
+  </section>`;
+}
 function profileView(){
   const m = S.me, c = classOf(m);
-  return `<div class="stack">${profileForm(m, c)}${myLangsPanel()}</div>`;
+  return `<div class="stack">${profileForm(m, c)}${myLangsPanel()}${voicePanel()}</div>`;
 }
 function profileForm(m, c){
   return `<form class="form panel" data-form="profile" style="max-width:640px">
@@ -8615,6 +8634,7 @@ document.addEventListener("change", async e => {
   if (c === "stlevel"){ const id = el.dataset.id, st = S.students[id], v = el.value, upd = {lvo: v, lvoAt: Date.now()};
     if (!classOf(st) && v) upd.level = v;
     try { await stuUpd(id, upd); Object.assign(st, upd); toast(v ? "Рівень студента: " + lvName(v) : "Рівень — як у групі"); render(); } catch(err){ toast("Не вдалося змінити рівень"); } }
+  if (c === "voicePref"){ try { localStorage.setItem("asianish.voice", el.value); } catch(e){} for (const k in NET_ONLY) delete NET_ONLY[k]; toast(el.value === "net" ? "Увімкнено онлайн-голос. Натисніть «Перевірити звук»" : el.value === "dev" ? "Лише голос пристрою" : "Автоматичний вибір голосу"); return; }
   if (c === "msAll" || c === "msOne"){ const f = el.closest("form"); if (!f) return; const boxes = [...f.querySelectorAll('input[name="cls"]')];
     if (c === "msAll") boxes.forEach(b => b.checked = el.checked); else { const all = f.querySelector('[data-chg="msAll"]'); if (all) all.checked = boxes.every(b => b.checked); }
     if (S.modal?.kind === "matShare") S.modal.sel = boxes.filter(b => b.checked).map(b => b.value); return; }
