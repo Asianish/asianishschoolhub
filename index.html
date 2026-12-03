@@ -1600,8 +1600,12 @@ function speakNet(text, lang){
   if (cur.trim()) chunks.push(cur);
   const a = ttsEl(); let k = 0;
   const next = () => { if (k >= chunks.length){ a.onended = null; return; }
+    // Google answers only requests without the page address (Referer), so the voice is fetched with no referrer
+    let m = document.querySelector('meta[name="referrer"][data-tts]'); if (!m){ m = document.createElement("meta"); m.name = "referrer"; m.dataset.tts = "1"; } m.content = "no-referrer"; document.head.appendChild(m);
     a.src = "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + lang + "&q=" + encodeURIComponent(chunks[k++].trim());
-    const pr = a.play(); if (pr && pr.catch) pr.catch(() => toast("Натисніть ще раз на кнопку звуку 🔊")); };
+    try { a.load(); } catch(e){}
+    const pr = a.play(); setTimeout(() => m.remove(), 1500);
+    if (pr && pr.catch) pr.catch(err => toast(err && err.name === "NotAllowedError" ? "Натисніть ще раз на кнопку звуку 🔊" : "Онлайн-голос недоступний. Перевірте інтернет або вимкніть VPN чи блокувальник реклами")); };
   a.onended = next; a.onerror = () => toast("Озвучення не вдалося. Перевірте інтернет або відкрийте сторінку в Chrome.");
   next();
 }
