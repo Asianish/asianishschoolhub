@@ -2120,6 +2120,7 @@ function onData(){
   if (S.phase !== "ready") return;
   achInit();
   if (STICKY.has(currentStickyKey()) || S.modal || (S.ex && S.ex.running && !S.ex.finished) || tyBusy()) { renderWho(); return; }
+  if (uiHeld()){ S.pendRender = true; renderWho(); return; }
   render();
 }
 function currentStickyKey(){
@@ -2286,6 +2287,16 @@ function tyBusy(){
   if (S.hwEdit) return true;
   const ae = document.activeElement; return !!(ae && tyText(ae) && ae.closest("#app form"));
 }
+// Live data from other people arrives all the time and re-draws the page: keep horizontally scrolled tables where they were,
+// and wait while someone is dragging a scrollbar or has a drop-down list open.
+const SCROLL_SEL = ".tablewrap,.tabs,.chips,.rkcols,[data-keepscroll]";
+function scrollSnap(app){ const out = []; app.querySelectorAll(SCROLL_SEL).forEach((el, i) => { if (el.scrollLeft > 0) out.push([el.className, i, el.scrollLeft]); }); return out; }
+function scrollRestore(app, snap){ if (!snap.length) return; const els = app.querySelectorAll(SCROLL_SEL); for (const [cn, i, x] of snap){ const el = els[i]; if (el && el.className === cn) el.scrollLeft = x; } }
+const uiHeld = () => (!!S.ptrDown && Date.now() - S.ptrDown < 15000) || document.activeElement?.tagName === "SELECT";
+document.addEventListener("pointerdown", e => { if (e.target.closest?.("#app")) S.ptrDown = Date.now(); }, true);
+const ptrUp = () => { if (!S.ptrDown) return; S.ptrDown = false; setTimeout(() => { if (S.pendRender && !uiHeld()) onData(); }, 0); };
+document.addEventListener("pointerup", ptrUp, true); document.addEventListener("pointercancel", ptrUp, true);
+document.addEventListener("focusout", e => { if (e.target?.tagName === "SELECT") setTimeout(() => { if (S.pendRender && !uiHeld()) onData(); }, 50); }, true);
 function render(){
   if (!window.ASIANISH_STARTED) return;
   setLangCur(langNow());
@@ -2298,7 +2309,9 @@ function render(){
   else if (staffUI()) html = teacherView();
   else if (!S.me) html = registerView();
   else html = studentView();
+  const scSnap = scrollSnap(app);
   app.innerHTML = html;
+  scrollRestore(app, scSnap); S.pendRender = false;
   tyRestore(tySnapNow);
   try { jaHelp(); } catch(_){}
   renderModal();
