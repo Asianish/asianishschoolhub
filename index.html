@@ -782,6 +782,33 @@ button.hwtask:hover{border-color:var(--gold)}.hwtask.static{cursor:default}.hwta
 .flist{display:grid;gap:6px;margin-top:6px}.frow{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid rgba(35,72,63,.14);border-radius:12px;background:rgba(255,255,255,.6);min-width:0}.frow a,.frow>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.frow.gone a{pointer-events:none;color:var(--muted);text-decoration:line-through}.frow.pend{border-style:dashed}
 .rkl .chip{padding:10px 16px;font-size:1rem}.rkcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.rkmini{margin:0;padding-left:22px;display:grid;gap:6px}.rkmini li{display:flex;justify-content:space-between;gap:8px}
 .hwcsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.hwcsum .panel{display:flex;flex-direction:column;gap:2px;padding:16px 18px}.hwcsum b{font-size:2rem;line-height:1.1}
+/* loading screen: a cat under a sakura branch */
+.catload{position:relative;min-height:62vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;overflow:hidden;padding:40px 16px}
+.catload .cat{width:min(220px,58vw);height:auto;position:relative;z-index:1;filter:drop-shadow(0 10px 18px rgba(35,72,63,.12))}
+.catload .tail{transform-origin:128px 146px;animation:catTail 1.6s ease-in-out infinite alternate}
+.catload .head{transform-origin:100px 110px;animation:catHead 3.2s ease-in-out infinite}
+.catload .eyes{transform-origin:100px 78px;animation:catBlink 4.2s infinite}
+.catload .blos{transform-origin:160px 26px;animation:catBranch 5s ease-in-out infinite alternate}
+.catload-t{font-family:var(--f-display);font-size:1.5rem;color:var(--fg);position:relative;z-index:1}
+.catload-t .dots b{display:inline-block;animation:catDot 1.4s infinite;font-weight:600}
+.catload-t .dots b:nth-child(2){animation-delay:.2s}.catload-t .dots b:nth-child(3){animation-delay:.4s}
+.catload-hint{max-width:42ch;color:var(--muted);font-size:.9rem;position:relative;z-index:1;display:flex;flex-direction:column;align-items:center}
+.catload .petals{position:absolute;inset:0;pointer-events:none}
+.catload .petals i{position:absolute;top:-24px;left:var(--x);width:calc(14px * var(--s));height:calc(11px * var(--s));background:radial-gradient(circle at 30% 30%,#fbe3ea,#f2a7ba 70%);border-radius:80% 10% 80% 10%;opacity:.9;animation:petal var(--t) linear var(--d) infinite}
+@keyframes petal{0%{transform:translate(0,0) rotate(0)}50%{transform:translate(var(--w),45vh) rotate(200deg)}100%{transform:translate(calc(var(--w) * -0.5),90vh) rotate(420deg);opacity:0}}
+@keyframes catTail{from{transform:rotate(-14deg)}to{transform:rotate(12deg)}}
+@keyframes catHead{0%,100%{transform:rotate(0)}30%{transform:rotate(-4deg)}60%{transform:rotate(3deg)}}
+@keyframes catBlink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes catBranch{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
+@keyframes catDot{0%,80%,100%{opacity:.2}40%{opacity:1}}
+@media (prefers-reduced-motion: reduce){.catload *{animation:none!important}.catload .petals{display:none}}
+/* notifications: colourful kinds, the same for every language */
+.bellpop .bi{position:relative}
+.bellpop .bi.nk .g.ni{font-family:inherit;font-size:1.15rem;background:var(--nb);color:inherit;box-shadow:inset 0 0 0 1px var(--nc)}
+.bellpop .bi .tx .k.ni{color:var(--nc)}
+.bellpop .bi.nk::before{content:"";position:absolute;left:2px;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--nc)}
+.nk-sub{--nc:#2f6fd6;--nb:#e7f0ff}.nk-ok{--nc:#1f8a55;--nb:#e3f6ec}.nk-redo{--nc:#d9771e;--nb:#fff0e0}.nk-late{--nc:#d23c4b;--nb:#fde7ea}.nk-soon{--nc:#c48a12;--nb:#fff6dc}
+.nk-cards{--nc:#7a4fd1;--nb:#f0e9ff}.nk-board{--nc:#d14f8a;--nb:#ffe8f2}.nk-par{--nc:#0f8f8f;--nb:#e0f6f6}.nk-new{--nc:#23806a;--nb:#e2f4ee}.nk-nocode{--nc:#c2410c;--nb:#ffeadf}.nk-wait{--nc:#3b5bd9;--nb:#e8ecff}
 .cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
 .mylangsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mylangsw .seg button .han{margin-right:6px}.mylangs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mylangs li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.mylangs .han{font-size:1.5rem;width:1.6em;text-align:center}.mylangs .mlt{flex:1;display:flex;flex-direction:column;min-width:0}
 .txcol{flex:1;min-width:0}.txzh{font-family:var(--f-han);font-size:1.45rem;line-height:2.25;overflow-wrap:anywhere}.txzh[data-act]{cursor:pointer}.txzh[data-act]:hover{color:var(--gold-ink)}
@@ -951,7 +978,7 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
 
 <div class="schoolbar"><div class="wrap">Школа азійських мов Asianish</div></div>
 <header class="band"><div class="wrap bar">
-  <button class="brand" data-act="home" aria-label="На головну"><span class="logo-hdr" role="img" aria-label="Asianish — school of asian languages"></span><span class="brand-sep" aria-hidden="true"></span><span class="seal">中</span><span class="wm"><b>CHINESE</b></span></button>
+  <button class="brand" data-act="home" aria-label="На головну"><span class="logo-hdr" role="img" aria-label="Asianish — school of asian languages"></span><span class="brand-sep" aria-hidden="true"></span><span class="seal">亚</span><span class="wm"><b>SCHOOL</b></span></button>
   <div class="hdr-r">
     <a class="hub" href="https://pouncing-bladder-53c.notion.site/Asianish-Student-Hub-1-415f0ac846a0805d9d84ee4d43168eab?source=copy_link" target="_blank" rel="noopener noreferrer" title="Asianish Student Hub"><span class="hub-full">Student Hub</span><span class="hub-short">Hub</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a>
     <button class="langsw" id="langsw" type="button" aria-label="Мова інтерфейсу"><span class="on">UA</span><span>EN</span></button>
@@ -961,7 +988,7 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
     <div class="who" id="who"></div>
   </div>
 </div></header>
-<main class="wrap" id="app"><div class="loading"><span class="han">学</span>Завантаження платформи…</div></main>
+<main class="wrap" id="app"><div class="catload" role="status" aria-live="polite"><div class="petals" aria-hidden="true"><i style="--x:43%;--d:6.6s;--t:8.0s;--s:0.63;--w:45px"></i><i style="--x:70%;--d:0.7s;--t:8.9s;--s:1.19;--w:-33px"></i><i style="--x:6%;--d:0.6s;--t:8.1s;--s:0.76;--w:10px"></i><i style="--x:56%;--d:0.4s;--t:8.8s;--s:1.22;--w:20px"></i><i style="--x:82%;--d:4.1s;--t:6.3s;--s:0.98;--w:-54px"></i><i style="--x:30%;--d:0.3s;--t:10.3s;--s:0.79;--w:-42px"></i><i style="--x:71%;--d:0.8s;--t:7.5s;--s:1.13;--w:-37px"></i><i style="--x:15%;--d:4.1s;--t:9.2s;--s:0.84;--w:10px"></i><i style="--x:93%;--d:0.4s;--t:6.3s;--s:0.73;--w:27px"></i><i style="--x:70%;--d:3.0s;--t:7.6s;--s:0.98;--w:-2px"></i><i style="--x:48%;--d:2.1s;--t:10.0s;--s:1.05;--w:-29px"></i><i style="--x:12%;--d:4.0s;--t:8.6s;--s:1.17;--w:33px"></i><i style="--x:59%;--d:2.0s;--t:10.9s;--s:0.68;--w:-7px"></i><i style="--x:23%;--d:5.3s;--t:6.8s;--s:0.92;--w:-55px"></i><i style="--x:87%;--d:0.5s;--t:8.8s;--s:1.11;--w:44px"></i><i style="--x:42%;--d:2.4s;--t:7.8s;--s:0.92;--w:42px"></i></div><svg class="cat" viewBox="0 0 200 170" aria-hidden="true"><path d="M132 18 C150 30 166 34 196 28" fill="none" stroke="#7a5a44" stroke-width="3.5" stroke-linecap="round"/><path d="M160 30 C166 40 172 44 182 46" fill="none" stroke="#7a5a44" stroke-width="2.5" stroke-linecap="round"/><g class="blos"><circle cx="150.0" cy="21.0" r="4.8" fill="#F2A7BA"/><circle cx="154.8" cy="24.5" r="4.8" fill="#F2A7BA"/><circle cx="152.9" cy="30.0" r="4.8" fill="#F2A7BA"/><circle cx="147.1" cy="30.0" r="4.8" fill="#F2A7BA"/><circle cx="145.2" cy="24.5" r="4.8" fill="#F2A7BA"/><circle cx="150" cy="26" r="2.8" fill="#F6D7DF"/><circle cx="150" cy="26" r="1.1" fill="#C9A15D"/><circle cx="176.0" cy="25.8" r="4.0" fill="#F5B9C8"/><circle cx="180.0" cy="28.7" r="4.0" fill="#F5B9C8"/><circle cx="178.5" cy="33.4" r="4.0" fill="#F5B9C8"/><circle cx="173.5" cy="33.4" r="4.0" fill="#F5B9C8"/><circle cx="172.0" cy="28.7" r="4.0" fill="#F5B9C8"/><circle cx="176" cy="30" r="2.3" fill="#F6D7DF"/><circle cx="176" cy="30" r="0.9" fill="#C9A15D"/><circle cx="184.0" cy="42.4" r="3.4" fill="#F2A7BA"/><circle cx="187.4" cy="44.9" r="3.4" fill="#F2A7BA"/><circle cx="186.1" cy="48.9" r="3.4" fill="#F2A7BA"/><circle cx="181.9" cy="48.9" r="3.4" fill="#F2A7BA"/><circle cx="180.6" cy="44.9" r="3.4" fill="#F2A7BA"/><circle cx="184" cy="46" r="2.0" fill="#F6D7DF"/><circle cx="184" cy="46" r="0.8" fill="#C9A15D"/><circle cx="138.0" cy="16.6" r="3.2" fill="#F5B9C8"/><circle cx="141.2" cy="18.9" r="3.2" fill="#F5B9C8"/><circle cx="140.0" cy="22.8" r="3.2" fill="#F5B9C8"/><circle cx="136.0" cy="22.8" r="3.2" fill="#F5B9C8"/><circle cx="134.8" cy="18.9" r="3.2" fill="#F5B9C8"/><circle cx="138" cy="20" r="1.9" fill="#F6D7DF"/><circle cx="138" cy="20" r="0.7" fill="#C9A15D"/></g><path class="tail" d="M128 146 C170 146 172 104 150 94" fill="none" stroke="#23483F" stroke-width="11" stroke-linecap="round"/><ellipse cx="100" cy="128" rx="42" ry="33" fill="#23483F"/><ellipse cx="100" cy="134" rx="22" ry="19" fill="#2f5d52"/><g class="head"><path d="M67 76 L70 40 L89 60 Z" fill="#23483F"/><path d="M133 76 L130 40 L111 60 Z" fill="#23483F"/><path d="M73 66 L74 50 L84 61 Z" fill="#F2A7BA"/><path d="M127 66 L126 50 L116 61 Z" fill="#F2A7BA"/><circle cx="100" cy="80" r="33" fill="#23483F"/><g class="eyes"><ellipse cx="87" cy="78" rx="5" ry="6.5" fill="#C9A15D"/><ellipse cx="113" cy="78" rx="5" ry="6.5" fill="#C9A15D"/><circle cx="88.5" cy="76" r="1.6" fill="#fff"/><circle cx="114.5" cy="76" r="1.6" fill="#fff"/></g><ellipse cx="80" cy="90" rx="5" ry="3" fill="#F2A7BA" opacity=".55"/><ellipse cx="120" cy="90" rx="5" ry="3" fill="#F2A7BA" opacity=".55"/><path d="M97 88 L103 88 L100 91.5 Z" fill="#F2A7BA"/><path d="M100 91.5 Q96 96 92.5 93.5 M100 91.5 Q104 96 107.5 93.5" stroke="#F8F5EF" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M78 87 L62 84 M78 91 L62 93 M122 87 L138 84 M122 91 L138 93" stroke="#F8F5EF" stroke-width="1.1" stroke-linecap="round" opacity=".7"/><g transform="translate(124 52)"><circle cx="0.0" cy="-4.6" r="4.4" fill="#F2A7BA"/><circle cx="4.4" cy="-1.4" r="4.4" fill="#F2A7BA"/><circle cx="2.7" cy="3.7" r="4.4" fill="#F2A7BA"/><circle cx="-2.7" cy="3.7" r="4.4" fill="#F2A7BA"/><circle cx="-4.4" cy="-1.4" r="4.4" fill="#F2A7BA"/><circle cx="0" cy="0" r="2.5" fill="#F6D7DF"/><circle cx="0" cy="0" r="1.0" fill="#C9A15D"/></g></g><ellipse cx="84" cy="159" rx="11" ry="6.5" fill="#2f5d52"/><ellipse cx="116" cy="159" rx="11" ry="6.5" fill="#2f5d52"/><ellipse cx="100" cy="166" rx="56" ry="3.5" fill="#23483F" opacity=".12"/></svg><div class="catload-t">Завантажуємо твій кабінет<span class="dots" aria-hidden="true"><b>.</b><b>.</b><b>.</b></span></div><div class="catload-hint"></div></div></main>
 <footer class="foot"><div class="wrap foot-in">
   <span class="logo-img foot-logo" role="img" aria-label="Asianish — школа азійських мов"></span>
   <nav class="foot-links" aria-label="Контакти школи">
@@ -975,6 +1002,7 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
 <div id="toast" hidden role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1/dist/umd/supabase.js"></script>
+<script>window.ASIANISH_CATLOAD = document.querySelector("#app .catload")?.outerHTML || "";</script>
 <script>if (!window.supabase) document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.110.1/dist/umd/supabase.js"><\/script>');</script>
 <script>
 // =====================================================================
@@ -1961,7 +1989,7 @@ function langNow(){
   if (S.testAs) return clsLang(S.classes[S.testAs.classId]);
   return S.me ? stLang(S.me) : (S.regLang || "zh");
 }
-const curSpace = () => adminSpaces() ? S.space : langNow();
+const curSpace = () => S.phase !== "ready" ? "" : adminSpaces() ? S.space : langNow();
 function setLangCur(l){
   l = LVSETS[l] ? l : "zh"; if (l === LANG_CUR) return;
   LANG_CUR = l; HSK.length = 0; HSK.push(...LVSETS[l]); leaguesFill();
@@ -2227,6 +2255,22 @@ function bellItems(){
   return out.sort((a, b) => b.t - a.t).slice(0, 60);
 }
 const BELL_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
+// one bright icon and colour per kind of notification — the same for Chinese, Korean and Japanese
+function bellKind(i){
+  const k = String(i.k || "");
+  if (/чекає перевірки|Чекають перевірки/.test(k)) return /Чекають/.test(k) ? {e: "📋", c: "nk-wait"} : {e: "📥", c: "nk-sub"};
+  if (/^Здано ДЗ/.test(k)) return {e: "📬", c: "nk-ok"};
+  if (/перевірено/.test(k)) return {e: "✅", c: "nk-ok"};
+  if (/доопрацювання/.test(k)) return {e: "✏️", c: "nk-redo"};
+  if (/Борг|Не здали/.test(k)) return {e: "⏰", c: "nk-late"};
+  if (/термін/.test(k)) return {e: "📅", c: "nk-soon"};
+  if (/повторення/.test(k)) return {e: "🃏", c: "nk-cards"};
+  if (/Оголошення/.test(k)) return {e: "📣", c: "nk-board"};
+  if (/Батьки/.test(k)) return {e: "👪", c: "nk-par"};
+  if (/без коду/.test(k)) return {e: "🆕", c: "nk-nocode"};
+  if (/Новий учень/.test(k)) return {e: "🙋", c: "nk-new"};
+  return {e: "🔔", c: "nk-wait"};
+}
 function bellSync(){
   const el = $("#bell"); if (!el) return;
   if (!bellOn()){ el.innerHTML = ""; S.bellOpen = false; return; }
@@ -2234,11 +2278,11 @@ function bellSync(){
   const unread = S.bellOpen ? 0 : items.filter(i => i.t > seen).length;
   const btn = `<button class="bellbtn" type="button" data-act="bell" aria-expanded="${!!S.bellOpen}" aria-label="Оповіщення${unread ? ": " + unread + " нових" : ""}">${BELL_SVG}${unread ? `<span class="bdg">${unread > 9 ? "9+" : unread}</span>` : ""}</button>`;
   if (!S.bellOpen){ el.innerHTML = btn; return; }
-  const row = i => `<button class="bi ${i.tone || ""}" data-act="bellGo" data-arg="${esc(i.act)}"><span class="g" aria-hidden="true">${i.g}</span>
-    <span class="tx"><span class="k">${i.k}</span>${i.title ? `<span class="t noi18n">«${esc(i.title)}»</span>` : ""}${i.meta ? `<span class="m">${i.meta.map(x => `<span>${esc(x)}</span>`).join("")}</span>` : ""}</span>
-    <span class="w"><span>${ago(i.t)}</span>${i.t > seen ? `<span class="dot" aria-label="нове"></span>` : ""}</span></button>`;
+  const row = i => { const st = bellKind(i); return `<button class="bi ${i.tone || ""} nk ${st.c}" data-act="bellGo" data-arg="${esc(i.act)}"><span class="g ni" aria-hidden="true">${st.e}</span>
+    <span class="tx"><span class="k ni">${i.k}</span>${i.title ? `<span class="t noi18n">«${esc(i.title)}»</span>` : ""}${i.meta ? `<span class="m">${i.meta.map(x => `<span>${esc(x)}</span>`).join("")}</span>` : ""}</span>
+    <span class="w"><span>${ago(i.t)}</span>${i.t > seen ? `<span class="dot" aria-label="нове"></span>` : ""}</span></button>`; };
   el.innerHTML = btn + `<div class="bellpop" role="dialog" aria-label="Оповіщення"><div class="bh"><b>Оповіщення</b><span class="small muted">за ${N_DAYS} днів</span></div>
-    <div class="bl">${items.length ? items.map(row).join("") : `<div class="be"><span class="han">静</span>Поки що нічого немає</div>`}</div></div>`;
+    <div class="bl">${items.length ? items.map(row).join("") : `<div class="be"><span class="han" style="font-family:inherit">🌸</span>Поки що нічого немає</div>`}</div></div>`;
   if (window.innerWidth <= 560){ const pop = el.querySelector(".bellpop"), hb = document.querySelector("header.band")?.getBoundingClientRect(); if (pop && hb){ pop.style.top = Math.max(8, hb.bottom + 8) + "px"; pop.style.maxHeight = `calc(100vh - ${Math.max(8, hb.bottom + 8) + 16}px)`; } }
 }
 document.addEventListener("click", e => { if (S.bellOpen && !e.target.closest?.("#bell")){ S.bellOpen = false; bellSync(); } if (S.spMenu && !e.target.closest?.(".spwrap")){ S.spMenu = false; renderWho(); } });
@@ -2287,6 +2331,7 @@ function tyBusy(){
   if (S.hwEdit) return true;
   const ae = document.activeElement; return !!(ae && tyText(ae) && ae.closest("#app form"));
 }
+const CATLOAD_HTML = window.ASIANISH_CATLOAD || document.querySelector("#app .catload")?.outerHTML || `<div class="loading">Завантаження…</div>`;
 // Live data from other people arrives all the time and re-draws the page: keep horizontally scrolled tables where they were,
 // and wait while someone is dragging a scrollbar or has a drop-down list open.
 const SCROLL_SEL = ".tablewrap,.tabs,.chips,.rkcols,[data-keepscroll]";
@@ -2303,7 +2348,13 @@ function render(){
   locAll();
   renderWho();
   const app = $("#app"); let html; const tySnapNow = tySnap();
-  if (S.phase === "loading") html = `<div class="loading"><span class="han">学</span>Завантаження платформи…${S.bootAt && Date.now() - S.bootAt > 4500 ? `<span class="small muted" style="display:block;margin-top:10px;max-width:40ch;text-align:center">Перший вхід на пристрої може тривати до хвилини, адже завантажуються уроки й граматика. Наступні входи будуть швидкими.</span>` : ""}${S.loadSlow ? `<button class="btn" style="margin-top:14px" data-act="reloadPage">Оновити сторінку</button>` : ""}</div>`;
+  if (S.phase === "loading"){
+    // the cat keeps playing: only the hint under it changes
+    const hint = `${S.bootAt && Date.now() - S.bootAt > 4500 ? `<span>Перший вхід на пристрої може тривати до хвилини, адже завантажуються уроки й граматика. Наступні входи будуть швидкими.</span>` : ""}${S.loadSlow ? `<button class="btn" style="margin-top:14px" data-act="reloadPage">Оновити сторінку</button>` : ""}`;
+    if (!app.querySelector(".catload")) app.innerHTML = CATLOAD_HTML;
+    const h = app.querySelector(".catload-hint"); if (h && h.innerHTML !== hint) h.innerHTML = hint;
+    renderModal(); return;
+  }
   else if (S.phase === "offline") html = offlineView();
   else if (S.phase === "parent") html = parentView();
   else if (staffUI()) html = teacherView();
