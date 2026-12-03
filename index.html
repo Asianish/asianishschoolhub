@@ -2843,6 +2843,30 @@ function boardView(){
     ${list.length ? list.map(b => bdCard(b, {admin})).join("") : emptyBox("告", bdL("Оголошень поки немає", "No announcements yet"), admin ? "Напишіть перше оголошення у формі вище." : bdL("Тут з'являтимуться новини школи.", "School news will appear here."))}
   </div>`;
 }
+// languages a student learns besides this one (one account, several languages)
+function stuLangsNote(id){
+  const b = S.stuRaw?.[baseSid(id)]; if (!b) return "";
+  const cur = sidAlt(id) || stLang(b), ls = [stLang(b), ...Object.entries(b.alt || {}).filter(([L, a]) => a && !a.deleted && LVSETS[L]).map(([L]) => L)].filter((L, i, a) => a.indexOf(L) === i && L !== cur);
+  return ls.length ? `<div class="small muted koraw">також: ${ls.map(L => `<span class="noi18n">${SPACES[L].seal}</span> ${SPACES[L].name.replace(/ мова$/, "")}`).join(", ")}</div>` : "";
+}
+function stuLangAddHtml(md){
+  const b = S.stuRaw?.[md.sid]; if (!b) return "";
+  const have = new Set([stLang(b), ...Object.entries(b.alt || {}).filter(([, a]) => a && !a.deleted).map(([L]) => L)]);
+  const free = Object.keys(SPACES).filter(L => SPACES[L].ready && !have.has(L));
+  if (!free.includes(md.L)) md.L = free[0] || "";
+  const ts = Object.values(S.teachers).filter(t => tLang(t) === md.L).sort((a, b) => String(a.name).localeCompare(b.name, "uk"));
+  const cs = tid => Object.values(S.classes).filter(c => c.teacherId === tid && clsLang(c) === md.L).sort((a, b) => (a.kind === "individual") - (b.kind === "individual") || String(a.name).localeCompare(b.name, "uk"));
+  return `<form class="mbox form" data-form="stuLangAdd" style="max-width:520px">
+    <h2>Друга мова для учня</h2>
+    <p class="small muted" style="margin:0"><b>${esc(b.name || "Учень")}</b> вчиться з ${LGEN(stLang(b))}. Додайте ще одну мову: учень зайде тим самим входом і перемикатиметься між мовами вгорі кабінету. ДЗ, прогрес і рейтинг у кожній мові окремі.</p>
+    ${free.length ? `<div class="field"><label for="sla-l">Мова</label><select class="input koraw" id="sla-l" name="lang" data-chg="slaLang">${free.map(L => `<option value="${L}" ${L === md.L ? "selected" : ""}>${SPACES[L].name}</option>`).join("")}</select></div>
+    <div class="field"><label for="sla-c">Група чи індивідуальний учень</label><select class="input koraw" id="sla-c" name="cls" required><option value="">— оберіть —</option>${ts.map(t => cs(t.id).length ? `<optgroup label="${esc(t.name)}">${cs(t.id).map(c => `<option value="${esc(c.id)}">${esc(c.name)} · ${esc(lvName(c.course || LVSETS[md.L][0]))}${c.kind === "individual" ? " · індив." : ""}</option>`).join("")}</optgroup>` : "").join("")}</select>
+      <span class="hint">Якщо індиву ще немає, спочатку створіть його в кабінеті викладача цієї мови.</span></div>
+    <p class="err" id="sla-err" hidden></p>
+    <div class="row"><button class="btn primary" type="submit">Додати мову</button><button class="btn ghost" type="button" data-act="closeModal">Скасувати</button></div>`
+    : `<p>Учень уже вивчає всі мови школи.</p><div class="row"><button class="btn ghost" type="button" data-act="closeModal">Закрити</button></div>`}
+  </form>`;
+}
 function studentTable(entries, tid){
   if (!entries.length) return emptyBox("学", "Поки що немає студентів", "Студенти з'являться тут після реєстрації з кодом цієї групи.");
   const o = (c, id) => `<option value="${esc(c.id)}" ${c.id === id ? "selected" : ""}>${esc(c.name)}</option>`;
@@ -2851,7 +2875,7 @@ function studentTable(entries, tid){
   const rows = entries.map(([id, st]) => {
     const s = statsOf(st, availLessons(st, classOf(st))), w = rankRow(st, "week");
     const gd = Object.keys(st.gram || {}).length;
-    return `<tr><td><b>${esc(st.name || "—")}</b>${st.useAlias && st.alias ? `<div class="small muted">у рейтингу: ${esc(st.alias)}</div>` : ""}</td>
+    return `<tr><td><b>${esc(st.name || "—")}</b>${st.useAlias && st.alias ? `<div class="small muted">у рейтингу: ${esc(st.alias)}</div>` : ""}${stuLangsNote(id)}${S.role === "admin" && !sidAlt(id) ? `<div><button class="link small" data-act="stuLangAdd" data-arg="${esc(id)}">+ друга мова</button></div>` : ""}</td>
       <td class="n">${s.mastered}/${s.total}</td><td class="n">${s.due}</td><td class="n">${s.learning}</td>
       <td class="n">${gd}</td>
       <td class="n">${s.acc == null ? "—" : s.acc + "%"}</td><td class="n">${s.exDone}</td><td class="n">${s.streak}</td>
@@ -8022,6 +8046,7 @@ function renderModal(){
     m.dataset.hwk = key; m.innerHTML = hwModalHtml(md); hwModalSetup(md); setTimeout(() => m.querySelector('[data-act="hwPlay"]')?.focus(), 30); return;
   }
   if (md.kind === "matShare"){ m.innerHTML = matShareHtml(md); return; }
+  if (md.kind === "stuLangAdd"){ m.innerHTML = stuLangAddHtml(md); return; }
   if (md.kind === "newClass"){
     const solo = md.type === "individual";
     m.innerHTML = `<form class="mbox form" data-form="newClass">
@@ -8442,6 +8467,7 @@ const ACT = {
   matType(v){ S.matF.type = v; render(); },
   matWho(w){ S.matF.who = w; render(); },
   matWords(id){ openMatWords(id); },
+  stuLangAdd(id){ if (S.role !== "admin" || !S.stuRaw?.[id]) return; S.modal = {kind: "stuLangAdd", sid: id, L: ""}; renderModal(); },
   matShare(id){ const m = S.materials[id]; if (!m) return; S.modal = {kind: "matShare", id, sel: (m.shareTo || []).filter(c => S.classes[c])}; renderModal(); },
   matDel(id){
     const m = S.materials[id]; if (!m) return;
@@ -8548,6 +8574,22 @@ const FORM = {
       catch(e){ if (classId && e && e.code === "permission_denied"){ btn.disabled = false; btn.textContent = "Створити профіль"; err.textContent = "Код не підійшов. Перевірте його ще раз або запитайте викладачку."; err.hidden = false; return; } S.me = me; S.store = "local"; lsSet(localKey(), me); }
     } else { S.me = me; S.store = "local"; lsSet(localKey(), me); }
     S.view = {tab: "dash"}; render(); window.scrollTo(0, 0);
+  },
+  async stuLangAdd(f){
+    const md = S.modal; if (!md || S.role !== "admin") return;
+    const fd = new FormData(f), L = String(fd.get("lang") || ""), cid = String(fd.get("cls") || ""), c = S.classes[cid], err = $("#sla-err"), btn = f.querySelector("button[type=submit]");
+    const fail = t => { if (btn) btn.disabled = false; err.textContent = t; err.hidden = false; };
+    if (!LVSETS[L] || !c) return fail("Оберіть групу чи індивідуального учня");
+    if (clsLang(c) !== L) return fail("Ця група іншої мови");
+    if (btn) btn.disabled = true;
+    try {
+      const ref = S.db.doc("students/" + md.sid), r = await ref.get(); if (!r.exists) return fail("Профіль учня не знайдено");
+      const d = r.data(); if (stLang(d) === L) return fail("Це вже основна мова учня");
+      const cur = d.alt?.[L], now = Date.now();
+      d.alt = {...(d.alt || {}), [L]: cur && !cur.deleted ? {...cur, classId: cid, assignAt: now, joinBy: "admin"} : {...stuStrip(newProfile({name: d.name, classId: cid, level: LVSETS[L][0]})), joinBy: "admin", assignAt: now}};
+      await ref.set(d);
+      S.modal = null; renderModal(); toast(`Додано: ${SPACES[L].name} · ${c.name}. Учень побачить перемикач мов після оновлення сторінки`); render();
+    } catch(e){ fail("Не вдалося зберегти. Перевірте інтернет і спробуйте ще раз"); }
   },
   async matShare(f){
     const md = S.modal, m = md && S.materials[md.id]; if (!m) return;
@@ -8728,6 +8770,7 @@ document.addEventListener("change", async e => {
     if (!classOf(st) && v) upd.level = v;
     try { await stuUpd(id, upd); Object.assign(st, upd); toast(v ? "Рівень студента: " + lvName(v) : "Рівень — як у групі"); render(); } catch(err){ toast("Не вдалося змінити рівень"); } }
   if (c === "voicePref"){ try { localStorage.setItem("asianish.voice", el.value); } catch(e){} for (const k in NET_ONLY) delete NET_ONLY[k]; toast(el.value === "net" ? "Увімкнено онлайн-голос. Натисніть «Перевірити звук»" : el.value === "dev" ? "Лише голос пристрою" : "Автоматичний вибір голосу"); return; }
+  if (c === "slaLang"){ if (S.modal?.kind === "stuLangAdd"){ S.modal.L = el.value; renderModal(); } return; }
   if (c === "msAll" || c === "msOne"){ const f = el.closest("form"); if (!f) return; const boxes = [...f.querySelectorAll('input[name="cls"]')];
     if (c === "msAll") boxes.forEach(b => b.checked = el.checked); else { const all = f.querySelector('[data-chg="msAll"]'); if (all) all.checked = boxes.every(b => b.checked); }
     if (S.modal?.kind === "matShare") S.modal.sel = boxes.filter(b => b.checked).map(b => b.value); return; }
