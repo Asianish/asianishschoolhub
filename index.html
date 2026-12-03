@@ -4147,7 +4147,12 @@ function myLangSwitch(){
   return `<div class="mylangsw"><span class="small muted">Мова навчання:</span><div class="seg" role="group" aria-label="Мова навчання">${ls.map(x => `<button aria-pressed="${x.alt === (S.myAlt || "")}" data-act="myLang" data-arg="${x.alt || "-"}"><span class="han noi18n">${SPACES[x.L].seal}</span><span class="koraw">${SPACES[x.L].name.replace(/ мова$/, "")}</span></button>`).join("")}</div></div>`;
 }
 function myLangsPanel(){
-  if (S.store !== "remote" || S.testAs) return "";
+  if (S.testAs) return `<section class="panel stack" style="max-width:640px;gap:12px"><h2>Мої мови</h2>
+    <p class="small muted" style="margin:0">Вивчаєте в школі кілька мов? Додайте ще одну мову кодом групи від її викладача. Вхід залишиться один, а прогрес, ДЗ і рейтинг у кожній мові окремі. Перемикатися між мовами можна вгорі кабінету.</p>
+    <div class="grid2"><div class="field"><label>Мова</label><select class="input" disabled><option>Корейська мова</option></select></div><div class="field"><label>Код групи цієї мови</label><input class="input" disabled placeholder="Код від викладача"></div></div>
+    <div class="row"><button class="btn primary" type="button" disabled>Додати мову</button></div>
+    <div class="note info"><span>🧪</span><span>Це режим перегляду: так цей блок бачить справжній студент. Тут додати мову не можна.</span></div></section>`;
+  if (S.store !== "remote") return "";
   const ls = myLangs(), have = new Set(ls.map(x => x.L)), free = Object.keys(SPACES).filter(L => SPACES[L].ready && !have.has(L));
   const rows = ls.map(x => { const st = S.students[x.alt ? S.uid + SID_SEP + x.alt : S.uid], c = classOf(st), now = x.alt === (S.myAlt || "");
     return `<li><span class="han noi18n">${SPACES[x.L].seal}</span><span class="mlt"><b class="koraw">${SPACES[x.L].name}</b><span class="small muted koraw">${c ? esc(c.name) : "група ще не підключена"}</span></span>${now ? `<span class="pill gold">зараз</span>` : `<button class="btn sm" type="button" data-act="myLang" data-arg="${x.alt || "-"}">Перейти</button>`}</li>`; }).join("");
