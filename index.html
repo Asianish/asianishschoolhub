@@ -1973,15 +1973,38 @@ const KO_UI = [[/Рівні HSK/g, "Рівні"], [/рівнів HSK/g, "рів�
   [/ієрогліфами/g, "хангилем"], [/Ієрогліфами/g, "Хангилем"], [/ієрогліфів/g, "слів"], [/ієрогліфам/g, "словам"], [/ієрогліфах/g, "словах"], [/ієрогліфом/g, "словом"], [/ієрогліфу/g, "слову"], [/ієрогліфа/g, "слова"], [/ієрогліфи/g, "слова"], [/ієрогліф/g, "слово"], [/Ієрогліф/g, "Слово"],
   [/піньїнем/g, "транскрипцією"], [/піньїню/g, "транскрипції"], [/піньїня/g, "транскрипції"], [/піньїнь/g, "транскрипція"], [/Піньїнь/g, "Транскрипція"],
   [/китайськ/g, "корейськ"], [/Китайськ/g, "Корейськ"], [/\bChinese\b/g, "Korean"], [/\bcharacters\b/g, "Hangul"], [/\bcharacter\b/g, "word"], [/\bCharacters\b/g, "Hangul"], [/\bCharacter\b/g, "Word"], [/\bpinyin\b/g, "romanization"], [/\bPinyin\b/g, "Romanization"], [/\btones\b/g, "pronunciation"]];
-const KO_SKIP = "script,style,textarea,input,.noi18n,.hanzi,.han,.h,[lang=zh],.koraw";
+const KO_SKIP = "script,style,textarea,input,.noi18n,.hanzi,.han,.h,[lang=zh],.koraw,.hwtext,.bdtext,.bdcard h3";
 const JA_UI = [[/^Вимова й тони$/, "Вимова"], [/HSK 1–5/g, "N5–N2"], [/HSK1–5/g, "N5–N2"], [/Рівні HSK/g, "Рівні JLPT"], [/рівнів HSK/g, "рівнів JLPT"], [/рівня HSK/g, "рівня"], [/HSK (\d)–(\d)/g, (m, a, b) => "N" + (6 - +a) + "–N" + (6 - +b)], [/HSK (\d)/g, (m, a) => "N" + (6 - +a)], [/\bHSK\b/g, "JLPT"],
   [/Піньїнь та ієрогліфи/g, "Транскрипція й ієрогліфи"], [/Зіставте запис піньїнем з ієрогліфом/g, "Зіставте латинську транскрипцію зі словом"],
   [/піньїнем/g, "транскрипцією"], [/піньїню/g, "транскрипції"], [/піньїня/g, "транскрипції"], [/піньїнь/g, "транскрипція"], [/Піньїнь/g, "Транскрипція"],
   [/китайськ/g, "японськ"], [/Китайськ/g, "Японськ"], [/\bChinese\b/g, "Japanese"], [/\bpinyin\b/g, "romanization"], [/\bPinyin\b/g, "Romanization"], [/\btones\b/g, "pronunciation"]];
 function koFix(str){ let t = str; for (const [a, b] of (LANG_CUR === "ja" ? JA_UI : KO_UI)) t = t.replace(a, b); return t; }
+// The interface text of the Korean and Japanese spaces is adapted from the Chinese one (китайськ → корейськ …).
+// Learning content must stay as written: a Korean card for 중국어 really says «китайська мова». Every content phrase
+// that the adaptation would change is collected here and left untouched on screen.
+let koProtK = "", koProtL = [];
+function koProt(){
+  const key = [LANG_CUR, Object.keys(S.lessons || {}).length, Object.keys(S.grammar || {}).length, Object.keys(S.cvocab || {}).length, (S.me?.bankOwn || []).length, S.locOn ? 1 : 0].join("|");
+  if (key === koProtK) return koProtL;
+  const out = new Set();
+  const walk = (o, d) => { if (o == null || d > 7) return; if (typeof o === "string"){ if (o.length < 400 && koFix(o) !== o) out.add(o.replace(/\s+/g, " ").trim()); else if (o.length >= 400) o.split(/(?<=[.!?…:;])\s+|\n+/).forEach(x => { if (koFix(x) !== x) out.add(x.replace(/\s+/g, " ").trim()); }); return; }
+    if (Array.isArray(o)) o.forEach(x => walk(x, d + 1)); else if (typeof o === "object") for (const k in o) walk(o[k], d + 1); };
+  try {
+    for (const l of Object.values(S.lessons || {})) if (l && lvLang(l.hsk) === LANG_CUR) walk(l.words, 0);
+    for (const g of Object.values(S.grammar || {})) if (g && lvLang(g.hsk) === LANG_CUR) walk(g, 0);
+    for (const c of Object.values(S.cvocab || {})) walk(c && c.words, 0);
+    walk(S.me?.bankOwn, 0);
+    walk(LANG_CUR === "ko" ? TEXTS_KO : TEXTS_JA, 0);
+  } catch(_){}
+  koProtK = key; koProtL = [...out].filter(x => x.length >= 3); return koProtL;
+}
+function koProtected(v){
+  const s = String(v || "").replace(/\s+/g, " ").trim(); if (s.length < 3) return false;
+  return koProt().some(P => P === s || (s.length >= 6 && P.includes(s)) || (P.includes(" ") && s.includes(P)));
+}
 function koTerms(root){
   if ((LANG_CUR !== "ko" && LANG_CUR !== "ja") || !root) return;
-  if (root.nodeType === 3){ const p = root.parentNode; if (!p || p.closest?.(KO_SKIP)) return; const t = koFix(root.nodeValue); if (t !== root.nodeValue) root.nodeValue = t; return; }
+  if (root.nodeType === 3){ const p = root.parentNode; if (!p || p.closest?.(KO_SKIP)) return; const t = koFix(root.nodeValue); if (t !== root.nodeValue && !koProtected(root.nodeValue)) root.nodeValue = t; return; }
   if (root.nodeType !== 1 || root.matches?.(KO_SKIP)) return;
   for (const a of ["placeholder", "aria-label", "title"]) if (root.hasAttribute?.(a)){ const v = root.getAttribute(a), t = koFix(v); if (t !== v) root.setAttribute(a, t); }
   for (let c = root.firstChild; c; c = c.nextSibling) koTerms(c);
