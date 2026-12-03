@@ -3598,7 +3598,9 @@ async function edSave(){
   const e = S.edit; const tr = s => String(s || "").trim();
   const jaEd = lvLang(e.hsk) === "ja";
   const exOut = x => { const z = tr(x.zh); if (jaEd && /\[/.test(z)) return {zh: furiPlain(z), f: z, py: tr(x.py) || jaSentRomaji(z), uk: tr(x.uk)}; return {zh: z, py: tr(x.py) || (jaEd && z && !JA_KANJI.test(z) ? jaSentRomaji(z) : ""), uk: tr(x.uk)}; };
-  const words = e.words.map(w => { const k = jaEd ? tr(w.k) : ""; return {id: w.id, h: tr(w.h), ...(k ? {k} : {}), p: tr(w.p) || (jaEd ? knRomaji(k || (JA_KANJI.test(tr(w.h)) ? "" : tr(w.h))) : ""), uk: tr(w.uk), ex: w.ex.map(exOut).filter(x => x.zh)}; }).filter(w => w.h);
+  const words = e.words.map(w => { const k = jaEd ? tr(w.k) : ""; return {id: w.id, h: tr(w.h).replace(/^[\\\/|•·\-–—]+|[\\\/|•·,;:\-–—]+$/g, "").trim(), ...(k ? {k} : {}), p: tr(w.p) || (jaEd ? knRomaji(k || (JA_KANJI.test(tr(w.h)) ? "" : tr(w.h))) : ""), uk: tr(w.uk), ex: w.ex.map(exOut).filter(x => x.zh)}; }).filter(w => w.h)
+    // the same word twice (e.g. a pasted list plus the filled-in copy): keep one, with everything that was filled in
+    .reduce((acc, w) => { const o = acc.m.get(w.h); if (!o){ acc.m.set(w.h, w); acc.a.push(w); } else { for (const f of ["k", "p", "uk"]) if (!o[f] && w[f]) o[f] = w[f]; if (!o.ex.length && w.ex.length) o.ex = w.ex; } return acc; }, {m: new Map(), a: []}).a;
   if (!e.title.trim()){ toast("Вкажіть назву уроку"); return; }
   if (e.kind === "mat"){
     const m = S.materials[e.id]; if (!m){ toast("Матеріал не знайдено"); return; }
