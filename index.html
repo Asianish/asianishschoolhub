@@ -8322,8 +8322,10 @@ const ACT = {
     S.bellOpen = false; a = String(a || ""); const [k, id] = [a.split(":")[0], a.slice(a.indexOf(":") + 1)];
     if (k === "hw"){ S.gram = null; S.hwRun = null; S.view = {...S.view, tab: "hw"}; S.hwOpen = id; render(); setTimeout(() => { const n = document.getElementById("hw-" + id); if (n) n.scrollIntoView({block: "start", behavior: "smooth"}); else window.scrollTo(0, 0); }, 50); return; }
     if (k === "cards"){ S.gram = null; S.view = {...S.view, tab: "cards"}; render(); window.scrollTo(0, 0); return; }
-    if (k === "t"){ ACT.hwOpenT(id); return; }
-    if (k === "c"){ S.view = {name: "class", id}; render(); window.scrollTo(0, 0); return; }
+    // admin may be on "Усі мови" or on another language: switch to the language of this item first
+    const toLang = L => { if (S.role === "admin" && SPACES[L] && (allL() || S.space !== L)) ACT.space(L); };
+    if (k === "t"){ const h = S.hw?.[id]; if (h) toLang(hwLang(h)); ACT.hwOpenT(id); return; }
+    if (k === "c"){ const c = S.classes[id]; if (c) toLang(clsLang(c)); S.view = {name: "class", id}; render(); window.scrollTo(0, 0); return; }
     if (k === "ctl"){ S.view = {name: "hwctl"}; render(); window.scrollTo(0, 0); return; }
     if (k === "nocode"){ ACT.nocode(); return; }
     if (k === "board"){ ACT.bdOpen(); setTimeout(() => { const n = document.getElementById("bd-" + id); if (n) n.scrollIntoView({block: "start", behavior: "smooth"}); }, 60); return; }
