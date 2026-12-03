@@ -780,6 +780,7 @@ button.hwtask:hover{border-color:var(--gold)}.hwtask.static{cursor:default}.hwta
 .txs{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed var(--line)}.txs:last-child{border-bottom:0}.txs .iconbtn{margin-top:10px;flex:none}
 .mtmode{display:flex;flex-wrap:wrap;gap:6px}.mtmode label{cursor:pointer}.mtmode input{position:absolute;opacity:0;pointer-events:none}.mtmode span{display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(35,72,63,.18);font-weight:600;font-size:.92rem}.mtmode input:checked+span{background:var(--green, #23483F);color:#fff;border-color:transparent}.mtmode input:focus-visible+span{outline:2px solid var(--gold, #C9A15D);outline-offset:2px}.matform:has(input[name=mode][value=words]:checked) .mt-urlf,.matform:has(input[name=mode][value=words]:checked) .mt-typef{display:none}.matform:has(input[name=mode][value=link]:checked) .mt-wordsnote{display:none}
 .flist{display:grid;gap:6px;margin-top:6px}.frow{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid rgba(35,72,63,.14);border-radius:12px;background:rgba(255,255,255,.6);min-width:0}.frow a,.frow>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.frow.gone a{pointer-events:none;color:var(--muted);text-decoration:line-through}.frow.pend{border-style:dashed}
+.rkl .chip{padding:10px 16px;font-size:1rem}.rkcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.rkmini{margin:0;padding-left:22px;display:grid;gap:6px}.rkmini li{display:flex;justify-content:space-between;gap:8px}
 .cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
 .mylangsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mylangsw .seg button .han{margin-right:6px}.mylangs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mylangs li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.mylangs .han{font-size:1.5rem;width:1.6em;text-align:center}.mylangs .mlt{flex:1;display:flex;flex-direction:column;min-width:0}
 .txcol{flex:1;min-width:0}.txzh{font-family:var(--f-han);font-size:1.45rem;line-height:2.25;overflow-wrap:anywhere}.txzh[data-act]{cursor:pointer}.txzh[data-act]:hover{color:var(--gold-ink)}
@@ -2379,7 +2380,7 @@ function teacherView(){
   if (v.name === "hwctl") return hwCtlView();
   if (v.name === "edit") return editorView();
   if (v.name === "gedit") return geditView();
-  if (v.name === "rank") return `<div class="stack">${backCrumb("Рейтинг")}${rankView(true, "")}</div>`;
+  if (v.name === "rank") return `<div class="stack">${backCrumb("Рейтинг")}${S.role === "admin" ? adminRankView() : rankView(true, "")}</div>`;
   if (v.name === "settings") return settingsView();
   if (v.name === "codes") return codesView();
   if (v.name === "materials") return matView();
@@ -2567,7 +2568,7 @@ function allViewWrap(name){
   if (name === "materials") return matView();
   if (name === "awards") return tAwardsView();
   if (name === "settings") return settingsView();
-  if (name === "rank"){ if (!S.rank.scope || S.rank.scope === "all") S.rank.scope = "school"; return `<div class="stack">${backCrumb("Рейтинг")}${rankView(true, "")}</div>`; }
+  if (name === "rank"){ if (S.role === "admin") return `<div class="stack">${backCrumb("Рейтинг")}${adminRankView()}</div>`; if (!S.rank.scope || S.rank.scope === "all") S.rank.scope = "school"; return `<div class="stack">${backCrumb("Рейтинг")}${rankView(true, "")}</div>`; }
   return spacePickView();
 }
 // ---- students who registered without a code: only the administrator sees them and places them into a group
@@ -7925,6 +7926,57 @@ function rankView(teacher, classId){
     ${pointsRulesHtml()}`;
 }
 
+// ---- the administrator's ranking: whole school or one language, then a teacher or a group of that language
+function withLang(L, fn){
+  const prev = LANG_CUR; if (!LVSETS[L] || L === prev) return fn();
+  LANG_CUR = L; HSK.splice(0, HSK.length, ...LVSETS[L]); leaguesFill();
+  try { return fn(); } finally { LANG_CUR = prev; HSK.splice(0, HSK.length, ...LVSETS[prev]); leaguesFill(); }
+}
+function rankListL(p, L, tid, cid){
+  return Object.entries(S.students).filter(([id, st]) => !isStaffId(id) && stLang(st) === L && (!tid || studentTid(st) === tid) && (!cid || st.classId === cid))
+    .map(([id, st]) => ({id, name: dispName(st), cls: st.classId, lang: L, ...rankRow(st, p), streak: streak(st)}))
+    .filter(r => r.pts > 0).sort((a, b) => b.pts - a.pts || b.m - a.m || a.name.localeCompare(b.name, "uk"));
+}
+function adminRankView(){
+  const r = S.rank, LS = ["zh", "ko", "ja"], LN = {zh: "Китайська", ko: "Корейська", ja: "Японська"}, LG = {zh: "китайської", ko: "корейської", ja: "японської"};
+  if (!r.alang) r.alang = allL() ? "school" : LANG_CUR;
+  const L = LS.includes(r.alang) ? r.alang : "school";
+  let f = r.afilter || ""; const tid = f.startsWith("t:") ? f.slice(2) : "", cid = f.startsWith("c:") ? f.slice(2) : "";
+  if (L === "school" || (tid && tLang(S.teachers[tid]) !== L) || (cid && clsLang(S.classes[cid] || {}) !== L)){ f = r.afilter = ""; }
+  const T = f.startsWith("t:") ? f.slice(2) : "", C = f.startsWith("c:") ? f.slice(2) : "";
+  const list = L === "school" ? rankList(r.period, "", null, 0, true) : rankListL(r.period, L, T, C);
+  const shown = r.aall ? list : list.slice(0, 20);
+  const periods = [["all", "За весь час"], ["month", "Цей місяць"], ["week", "Цей тиждень"]];
+  const cnt = l => rankListL(r.period, l).length;
+  const tabs = `<div class="chips rkl">${[["school", "🏫 Уся школа", rankList(r.period, "", null, 0, true).length], ...LS.map(l => [l, SPACES[l].seal + " " + LN[l], cnt(l)])].map(([k, n, c]) => `<button class="chip" aria-pressed="${L === k}" data-act="rankLang" data-arg="${k}"><span class="koraw noi18n">${n}</span> <span class="small muted num">${c}</span></button>`).join("")}</div>`;
+  const ts = L === "school" ? [] : Object.values(S.teachers).filter(t => tLang(t) === L).sort((a, b) => String(a.name).localeCompare(b.name, "uk"));
+  const cs = L === "school" ? [] : Object.values(S.classes).filter(c => clsLang(c) === L).sort((a, b) => String(S.teachers[a.teacherId]?.name || "").localeCompare(S.teachers[b.teacherId]?.name || "", "uk") || String(a.name).localeCompare(b.name, "uk"));
+  const filt = L === "school" ? "" : `<select class="input koraw" style="width:auto;min-height:38px;max-width:100%" data-chg="rankFilter" aria-label="Кого показати">
+    <option value="" ${!f ? "selected" : ""}>Усі учні ${LG[L]} мови</option>
+    <optgroup label="Викладачі">${ts.map(t => `<option value="t:${esc(t.id)}" ${f === "t:" + t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</optgroup>
+    <optgroup label="Групи й індивідуальні">${cs.map(c => `<option value="c:${esc(c.id)}" ${f === "c:" + c.id ? "selected" : ""}>${esc(c.name)} · ${esc(S.teachers[c.teacherId]?.name || "")}</option>`).join("")}</optgroup></select>`;
+  const who = x => { const st = S.students[x.id], c = st && S.classes[st.classId], t = c && S.teachers[c.teacherId]; return c ? `${esc(c.name)}${t ? ` · <span class="muted">${esc(t.name)}</span>` : ""}` : `<span class="muted">—</span>`; };
+  const mk = i => i === 0 ? `<span class="mk g">1</span>` : i === 1 ? `<span class="mk s">2</span>` : i === 2 ? `<span class="mk b">3</span>` : `<span class="num" style="padding-left:8px">${i + 1}</span>`;
+  const row = (x, i) => `<tr><td>${mk(i)}</td><td><b>${esc(x.name)}</b>${L === "school" ? ` <span class="pill koraw noi18n">${esc((x.langs || [x.lang]).map(l => LN[l] || "").join(" + "))}</span>` : ""}</td>${L === "school" ? "" : `<td class="small koraw">${who(x)}</td>`}<td class="n">${x.m}</td><td class="n">${x.c}</td><td class="n">${x.streak}</td><td class="n"><b>${x.pts}</b></td></tr>`;
+  const table = shown.length ? `<div class="tablewrap"><table><thead><tr><th>Місце</th><th>Учень</th>${L === "school" ? "" : "<th>Група · викладач</th>"}<th class="n">${r.period === "all" ? "Опановано" : "Опановано за період"}</th><th class="n">Правильні відповіді</th><th class="n">Серія днів</th><th class="n">Бали</th></tr></thead><tbody>${shown.map(row).join("")}</tbody></table></div>
+    ${list.length > 20 ? `<div class="row"><button class="btn sm" data-act="rankAll">${r.aall ? "Показати лише топ-20" : `Показати всіх (${list.length})`}</button></div>` : ""}` : emptyBox("榜", "За цей період ще немає результатів", "Рейтинг заповнюється після перших повторень карток і вправ.");
+  const podium = list.length >= 3 ? `<div class="podium">${list.slice(0, 3).map((x, i) => `<div class="pod p${i + 1}"><span class="medal">${i + 1}</span><span class="nm">${esc(x.name)}</span><span class="pts num">${x.pts}</span><span class="small muted">балів</span></div>`).join("")}</div>` : "";
+  // whole school: the leaders of each language side by side
+  const leaders = L !== "school" ? "" : `<div class="rkcols">${LS.map(l => { const top = rankListL(r.period, l).slice(0, 5); return `<section class="panel stack" style="gap:8px"><div class="spread"><h3 style="margin:0"><span class="han noi18n">${SPACES[l].seal}</span> <span class="koraw">${LN[l]}</span></h3><button class="link small" data-act="rankLang" data-arg="${l}">Увесь рейтинг →</button></div>
+      ${top.length ? `<ol class="rkmini">${top.map(x => `<li><span class="koraw">${esc(x.name)}</span><b class="num">${x.pts}</b></li>`).join("")}</ol>` : `<p class="small muted" style="margin:0">Ще немає балів за цей період</p>`}</section>`; }).join("")}</div>`;
+  const best = L !== "school" && !f ? withLang(L, () => bestHtml(true)).replace("中文 · 最佳学生", `<span class="noi18n">${SPACES[L].native}</span>`) : "";
+  const desc = L === "school" ? "Усі мови разом: якщо учень вивчає дві мови, його бали складаються. Призи за топ-3 школи." : T ? `Учні викладача <b>${esc(S.teachers[T]?.name || "")}</b> з ${LG[L]} мови.` : C ? `Група <b>${esc(S.classes[C]?.name || "")}</b>.` : `Усі учні ${LG[L]} мови — рейтинг, за яким визначаються призи за мовою.`;
+  return `<div><div class="eyebrow">排行榜 · Адміністратор</div><h2 style="margin:2px 0 0">Рейтинг учнів</h2></div>
+    ${tabs}
+    <p class="small muted koraw" style="margin:0">${desc}</p>
+    <div class="spread"><div class="chips">${periods.map(([id, n]) => `<button class="chip" aria-pressed="${r.period === id}" data-act="period" data-arg="${id}">${n}</button>`).join("")}</div>${filt}</div>
+    ${best}
+    ${leaders}
+    ${podium}
+    ${table}
+    ${pointsRulesHtml()}`;
+}
+
 // =====================================================================
 // MODAL
 // =====================================================================
@@ -8185,6 +8237,8 @@ const ACT = {
   gOrderReset(i){ S.gram.order[Number(i)] = []; render(); },
   gOrderCheck(i){ i = Number(i); const q = S.grammar[S.gram.id].ex[i]; const built = (S.gram.order[i] || []).map(k => q.words[k]).join(""); const alts = [q.a, ...(q.alt || [])].map(stripP); const ok = alts.includes(stripP(built)); S.gram.ans[i] = {ok}; gramRecord(i, ok); render(); },
   period(p){ S.rank.period = p; render(); },
+  rankLang(l){ S.rank.alang = l; S.rank.afilter = ""; S.rank.aall = false; render(); window.scrollTo(0, 0); },
+  rankAll(){ S.rank.aall = !S.rank.aall; render(); },
   bestM(m){ S.bestM = m || ""; render(); },
   rankScope(s){ S.rank.scope = s; render(); },
   editLesson(id){ openEditor(id || null); },
@@ -8657,6 +8711,7 @@ document.addEventListener("change", async e => {
   else if (c === "hwkind"){ const f = el.closest("form"); if (f && S.hwEdit){ S.hwEdit = hwRead(f); S.hwEdit.addKind = el.value; render(); } }
   else if (c === "hwcls"){ const f = el.closest("form"); if (f && S.hwEdit){ S.hwEdit = hwRead(f); render(); } }
   else if (c === "rankscope"){ S.rank.scope = el.value; render(); }
+  else if (c === "rankFilter"){ S.rank.afilter = el.value; S.rank.aall = false; render(); }
   else if (c === "rankteacher"){ S.rank.tid = el.value; S.rank.scope = "all"; render(); }
   else if (c === "photo" && el.files && el.files[0]) aiPhoto(el.files[0]);
 });
