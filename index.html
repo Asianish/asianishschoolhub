@@ -781,6 +781,7 @@ button.hwtask:hover{border-color:var(--gold)}.hwtask.static{cursor:default}.hwta
 .mtmode{display:flex;flex-wrap:wrap;gap:6px}.mtmode label{cursor:pointer}.mtmode input{position:absolute;opacity:0;pointer-events:none}.mtmode span{display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(35,72,63,.18);font-weight:600;font-size:.92rem}.mtmode input:checked+span{background:var(--green, #23483F);color:#fff;border-color:transparent}.mtmode input:focus-visible+span{outline:2px solid var(--gold, #C9A15D);outline-offset:2px}.matform:has(input[name=mode][value=words]:checked) .mt-urlf,.matform:has(input[name=mode][value=words]:checked) .mt-typef{display:none}.matform:has(input[name=mode][value=link]:checked) .mt-wordsnote{display:none}
 .flist{display:grid;gap:6px;margin-top:6px}.frow{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid rgba(35,72,63,.14);border-radius:12px;background:rgba(255,255,255,.6);min-width:0}.frow a,.frow>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.frow.gone a{pointer-events:none;color:var(--muted);text-decoration:line-through}.frow.pend{border-style:dashed}
 .rkl .chip{padding:10px 16px;font-size:1rem}.rkcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.rkmini{margin:0;padding-left:22px;display:grid;gap:6px}.rkmini li{display:flex;justify-content:space-between;gap:8px}
+.hwcsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.hwcsum .panel{display:flex;flex-direction:column;gap:2px;padding:16px 18px}.hwcsum b{font-size:2rem;line-height:1.1}
 .cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
 .mylangsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mylangsw .seg button .han{margin-right:6px}.mylangs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mylangs li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.mylangs .han{font-size:1.5rem;width:1.6em;text-align:center}.mylangs .mlt{flex:1;display:flex;flex-direction:column;min-width:0}
 .txcol{flex:1;min-width:0}.txzh{font-family:var(--f-han);font-size:1.45rem;line-height:2.25;overflow-wrap:anywhere}.txzh[data-act]{cursor:pointer}.txzh[data-act]:hover{color:var(--gold-ink)}
@@ -2215,7 +2216,7 @@ function bellItems(){
       else if (inScope(st) && (admin || st.joinBy !== "admin")) add({id: "join:" + id, t, g: "新", tone: "info", k: "Новий учень у групі", title: st.name || "Учень", meta: [c.name], act: "c:" + c.id});
     }
     if (admin){
-      const {wait} = hwCtlData();
+      const wait = {}; for (const x of hwCtlData()) if (x.wait){ const w = wait[x.tid] ||= {tid: x.tid, n: 0, oldest: x.at}; w.n++; w.oldest = Math.min(w.oldest, x.at); }
       for (const w of Object.values(wait)){
         const d = dayDiff(dstr(new Date(w.oldest)), td); if (d < 3) continue;
         add({id: "wait:" + w.tid + ":" + td, t: dayStart(td), g: "查", tone: d >= 7 ? "warn" : "", k: "Чекають перевірки", title: S.teachers[w.tid]?.name || "Без викладача", meta: [w.n + " ДЗ · найстаріше " + d + " дн."], act: "ctl"});
@@ -2248,7 +2249,7 @@ function renderWho(){
   const w = $("#who");
   if (S.phase !== "ready"){ w.innerHTML = ""; return; }
   if (S.testAs){ w.innerHTML = `<button class="btn sm gold" data-act="exitTest">Вийти з режиму студента</button>`; return; }
-  if (S.isTeacher){ w.innerHTML = `${adminSpaces() && S.space ? `<span class="spwrap"><button class="chip spsw" data-act="spMenu" aria-haspopup="menu" aria-expanded="${!!S.spMenu}" title="Змінити мовний простір"><span class="noi18n">${SPACES[S.space].seal}</span><span class="spl"> Мови</span> ▾</button>${S.spMenu ? `<div class="spmenu koraw" role="menu">${Object.entries(SPACES).map(([id, sp]) => `<button role="menuitem" class="spitem ${id === S.space ? "on" : ""}" data-act="space" data-arg="${id}"><span class="spseal noi18n">${sp.seal}</span><span><b>${sp.name}</b><small>${sp.ready ? sp.levels : "скоро"}</small></span>${id === S.space ? "<span class=\"spcheck\">✓</span>" : ""}</button>`).join("")}<button role="menuitem" class="spitem all" data-act="spaces"><span class="spseal">☰</span><span><b>Усі мови</b><small>сторінка вибору</small></span></button></div>` : ""}</span>` : ""}<span class="pill gold">${ROLE_UK[S.role]}</span>`; return; }
+  if (S.isTeacher){ w.innerHTML = `${adminSpaces() ? `<span class="spwrap"><button class="chip spsw" data-act="spMenu" aria-haspopup="menu" aria-expanded="${!!S.spMenu}" title="Змінити мовний простір"><span class="noi18n">${S.space && SPACES[S.space] ? SPACES[S.space].seal : "☰"}</span><span class="spl"> ${S.space && SPACES[S.space] ? "Мови" : "Усі мови"}</span> ▾</button>${S.spMenu ? `<div class="spmenu koraw" role="menu">${Object.entries(SPACES).map(([id, sp]) => `<button role="menuitem" class="spitem ${id === S.space ? "on" : ""}" data-act="space" data-arg="${id}"><span class="spseal noi18n">${sp.seal}</span><span><b>${sp.name}</b><small>${sp.ready ? sp.levels : "скоро"}</small></span>${id === S.space ? "<span class=\"spcheck\">✓</span>" : ""}</button>`).join("")}<button role="menuitem" class="spitem all ${!S.space ? "on" : ""}" data-act="spaces"><span class="spseal">☰</span><span><b>Усі мови</b><small>сторінка адміністратора</small></span>${!S.space ? "<span class=\"spcheck\">✓</span>" : ""}</button></div>` : ""}</span>` : ""}<span class="pill gold">${ROLE_UK[S.role]}</span>`; return; }
   if (S.me){ const c = classOf(S.me); w.innerHTML = `<span style="min-width:0;display:flex;flex-direction:column;align-items:flex-end"><strong>${esc(dispName(S.me))}</strong><span>${esc(c ? c.name : "Без групи")}</span></span>`; return; }
   w.innerHTML = "";
 }
@@ -4777,47 +4778,77 @@ function hwStaffView(){
 }
 // ---------- «Контроль ДЗ»: who has overdue homework (teachers: their own students; admin: everyone + teachers' unchecked answers)
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+// ---- Контроль ДЗ: a teacher sees only her own groups and individual students; the administrator chooses
+// a language, then a teacher of that language, then a group or an individual student (or opens it from a teacher's cabinet)
 function hwCtlData(){
-  const admin = S.role === "admin", mine = new Set(hwMyClasses().map(c => c.id)), td = today();
-  const inScope = st => admin ? true : mine.has(st.classId);
-  const debt = {}, wait = {};
-  for (const h of hwAll()){
+  const td = today(), items = [];
+  for (const h of Object.values(S.hw || {})){
     if (h.hidden) continue;
     for (const [sid, st] of hwTargets(h)){
-      if (!inScope(st)) continue;
-      const state = hwState(h, sid), tid = studentTid(st) || h.teacherId || "";
-      if ((state === "todo" || state === "redo") && h.due && h.due < td){
-        (debt[sid] ||= {sid, st, tid, items: []}).items.push({h, state, late: dayDiff(h.due, td)});
-      }
-      if (state === "sent"){ const at = hwSub(h.id, sid)?.at || Date.now(); const w = wait[tid] ||= {tid, n: 0, oldest: Date.now()}; w.n++; w.oldest = Math.min(w.oldest, at); }
+      const c = classOf(st), state = hwState(h, sid), tid = (c && c.teacherId) || h.teacherId || "", lang = c ? clsLang(c) : hwLang(h);
+      const late = (state === "todo" || state === "redo") && h.due && h.due < td;
+      const wait = state === "sent";
+      if (late || wait) items.push({h, sid, st, cls: c ? c.id : "", tid, lang, state, late: late ? dayDiff(h.due, td) : 0, wait, at: wait ? (hwSub(h.id, sid)?.at || Date.now()) : 0});
     }
   }
-  return {debt: Object.values(debt), wait};
+  return items;
 }
 function hwCtlView(){
-  const admin = S.role === "admin", f = S.hwc ||= {cls: "", tid: ""};
-  const {debt, wait} = hwCtlData();
-  const cls = hwMyClasses().filter(c => Object.values(S.students).some(st => st.classId === c.id));
-  let list = debt.filter(d => (!f.cls || d.st.classId === f.cls) && (!admin || !f.tid || d.tid === f.tid));
-  list.sort((a, b) => b.items.length - a.items.length || Math.max(...b.items.map(x => x.late)) - Math.max(...a.items.map(x => x.late)) || dispName(a.st).localeCompare(dispName(b.st), "uk"));
+  const admin = S.role === "admin", fixedT = admin ? (S.view.tid || "") : (myTeacherId() || "");
+  const LN = {zh: "Китайська", ko: "Корейська", ja: "Японська"};
+  // a teacher's own view (or the administrator inside a teacher's cabinet) keeps its own filter, separate from the school-wide one
+  const f = fixedT ? ((S.hwcT ||= {})[fixedT] ||= {cls: ""}) : !admin ? (S.hwcT ||= {})["__none"] ||= {cls: ""} : (S.hwc ||= {lang: "", tid: "", cls: ""});
+  if (fixedT){ f.tid = fixedT; f.lang = tLang(S.teachers[fixedT]); }
+  else if (!admin){ f.tid = "__none"; }
+  if (f.lang && !LN[f.lang]) f.lang = "";
+  if (!fixedT && f.tid && (!S.teachers[f.tid] || (f.lang && tLang(S.teachers[f.tid]) !== f.lang))) f.tid = "";
+  const clsAll = Object.values(S.classes).filter(c => (!f.lang || clsLang(c) === f.lang) && (!f.tid || c.teacherId === f.tid)).sort((a, b) => String(S.teachers[a.teacherId]?.name || "").localeCompare(S.teachers[b.teacherId]?.name || "", "uk") || String(a.name).localeCompare(b.name, "uk"));
+  if (f.cls && !clsAll.some(c => c.id === f.cls)) f.cls = "";
+  const scope = x => (!f.lang || x.lang === f.lang) && (!f.tid || x.tid === f.tid) && (!f.cls || x.cls === f.cls);
+  const all = hwCtlData().filter(scope);
+  const debtM = {}; for (const x of all.filter(x => x.late)) (debtM[x.sid] ||= {sid: x.sid, st: x.st, cls: x.cls, tid: x.tid, items: []}).items.push(x);
+  const debt = Object.values(debtM).sort((a, b) => b.items.length - a.items.length || Math.max(...b.items.map(x => x.late)) - Math.max(...a.items.map(x => x.late)) || dispName(a.st).localeCompare(dispName(b.st), "uk"));
+  const waits = all.filter(x => x.wait).sort((a, b) => a.at - b.at);
   const tName = tid => S.teachers[tid]?.name || "Без викладача";
-  const totalDebt = list.reduce((n, d) => n + d.items.length, 0);
-  const rows = list.map(d => `<div class="panel hwctl-row">
-      <div class="spread"><b>${esc(dispName(d.st))} <span class="small muted">${esc(S.classes[d.st.classId]?.name || "")}${admin ? " · " + esc(tName(d.tid)) : ""}</span></b><span class="pill warn num">${d.items.length} ДЗ</span></div>
+  const cName = id => S.classes[id]?.name || "Без групи";
+  const days = at => Math.floor((Date.now() - at) / 864e5);
+  const ago = at => { const d = days(at); return `<span class="pill ${d >= 7 ? "warn" : d >= 3 ? "gold" : "soft"}">${d ? d + " дн." : "сьогодні"}</span>`; };
+  // filters
+  const langChips = admin && !fixedT ? `<div class="chips">${[["", "Усі мови"], ...Object.entries(LN).map(([k, n]) => [k, SPACES[k].seal + " " + n])].map(([k, n]) => `<button class="chip" aria-pressed="${f.lang === k}" data-act="hwcLang" data-arg="${k || "-"}"><span class="koraw noi18n">${n}</span></button>`).join("")}</div>` : "";
+  const ts = Object.values(S.teachers).filter(t => !f.lang || tLang(t) === f.lang).sort((a, b) => String(a.name).localeCompare(String(b.name), "uk"));
+  const groups = clsAll.filter(c => c.kind !== "individual"), solos = clsAll.filter(c => c.kind === "individual");
+  const showT = admin && !f.tid;
+  const optC = c => `<option value="${esc(c.id)}" ${f.cls === c.id ? "selected" : ""}>${esc(c.name)}${showT ? " · " + esc(tName(c.teacherId)) : ""}</option>`;
+  const filters = `<div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+      ${admin && !fixedT ? `<div class="field" style="min-width:220px"><label for="hwc-t">Викладач</label><select class="input koraw" id="hwc-t" data-chg="hwctid"><option value="">Усі викладачі${f.lang ? " " + ({zh: "китайської", ko: "корейської", ja: "японської"})[f.lang] : ""}</option>${ts.map(t => `<option value="${esc(t.id)}" ${f.tid === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>` : ""}
+      <div class="field" style="min-width:240px"><label for="hwc-cls">Група чи індивідуальний учень</label><select class="input koraw" id="hwc-cls" data-chg="hwccls"><option value="">${admin ? (f.tid ? "Усі групи й учні викладача" : "Усі групи й учні") : "Усі мої групи й учні"}</option>${groups.length ? `<optgroup label="Групи">${groups.map(optC).join("")}</optgroup>` : ""}${solos.length ? `<optgroup label="Індивідуальні">${solos.map(optC).join("")}</optgroup>` : ""}</select></div>
+      ${f.cls || (admin && !fixedT && (f.tid || f.lang)) ? `<button class="btn sm ghost" data-act="hwcReset">Скинути фільтри</button>` : ""}</div>`;
+  // summary
+  const sum = `<div class="hwcsum">
+      <div class="panel"><span class="small muted">Не здали вчасно</span><b class="num">${debt.length}</b><span class="small muted">${debt.length ? `учн. · ${debt.reduce((n, d) => n + d.items.length, 0)} ДЗ` : "усі вчасно"}</span></div>
+      <div class="panel"><span class="small muted">Чекають перевірки</span><b class="num">${waits.length}</b><span class="small muted">${waits.length ? "найдовше " + (days(waits[0].at) ? days(waits[0].at) + " дн." : "сьогодні") : "усе перевірено"}</span></div></div>`;
+  // waiting: by teacher for the administrator (all teachers), otherwise the answers themselves
+  let waitHtml;
+  if (admin && !f.tid){
+    const byT = {}; for (const x of waits){ const w = byT[x.tid] ||= {tid: x.tid, n: 0, oldest: x.at, lang: x.lang}; w.n++; w.oldest = Math.min(w.oldest, x.at); }
+    const tw = Object.values(byT).sort((a, b) => a.oldest - b.oldest);
+    waitHtml = tw.length ? `<div class="tablewrap"><table class="ptable"><thead><tr><th>Викладач</th><th>Мова</th><th class="n">Чекають перевірки</th><th class="n">Найдовше чекає</th><th></th></tr></thead><tbody>${tw.map(w => `<tr><td><b>${esc(tName(w.tid))}</b></td><td class="small koraw">${LN[w.lang] || ""}</td><td class="n num">${w.n}</td><td class="n">${ago(w.oldest)}</td><td class="n">${w.tid ? `<button class="btn sm" data-act="hwcTeacher" data-arg="${esc(w.tid)}">Детальніше</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="panel small muted">Усі здані відповіді перевірено.</div>`;
+  } else {
+    waitHtml = waits.length ? `<div class="stack" style="gap:8px">${waits.map(x => `<button class="hwctl-it panel" data-act="hwOpenT" data-arg="${esc(x.h.id)}"><span><b>${esc(dispName(x.st))}</b> <span class="small muted koraw">${esc(cName(x.cls))}</span> · ${esc(x.h.title)}</span><span class="row small muted" style="gap:8px"><span>здано ${fmtDate(dstr(new Date(x.at)))}</span>${ago(x.at)}</span></button>`).join("")}</div>` : `<div class="panel small muted">Усі здані відповіді перевірено 👍</div>`;
+  }
+  const rows = debt.map(d => `<div class="panel hwctl-row">
+      <div class="spread"><b>${esc(dispName(d.st))} <span class="small muted koraw">${esc(cName(d.cls))}${showT ? " · " + esc(tName(d.tid)) : ""}</span></b><span class="pill warn num">${d.items.length} ДЗ</span></div>
       <div class="stack" style="gap:6px">${d.items.sort((a, b) => b.late - a.late).map(x => `<button class="hwctl-it" data-act="hwOpenT" data-arg="${esc(x.h.id)}"><span>${esc(x.h.title)}</span><span class="row small muted" style="gap:8px"><span>до ${fmtDate(x.h.due)}</span><span>прострочено ${x.late} дн.</span>${x.state === "redo" ? `<span>треба доопрацювати</span>` : ""}</span></button>`).join("")}</div>
     </div>`).join("");
-  const filters = `<div class="row" style="gap:10px;align-items:flex-end">
-      <div class="field" style="min-width:220px"><label for="hwc-cls">Група чи учень</label><select class="input" id="hwc-cls" data-chg="hwccls"><option value="">Усі</option>${cls.map(c => `<option value="${esc(c.id)}" ${f.cls === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
-      ${admin ? `<div class="field" style="min-width:220px"><label for="hwc-t">Викладач</label><select class="input" id="hwc-t" data-chg="hwctid"><option value="">Усі</option>${Object.values(S.teachers).sort((a, b) => String(a.name).localeCompare(String(b.name), "uk")).map(t => `<option value="${esc(t.id)}" ${f.tid === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>` : ""}</div>`;
-  const tw = Object.values(wait).sort((a, b) => a.oldest - b.oldest);
-  const teach = admin ? `<section class="stack" style="gap:10px"><div class="sh"><h2>Перевірка викладачами</h2><span class="small muted">відповіді, які учні здали, а викладач ще не перевірив</span></div>
-    ${tw.length ? `<div class="tablewrap"><table class="ptable"><thead><tr><th>Викладач</th><th class="n">Чекають перевірки</th><th class="n">Найдовше чекає</th></tr></thead><tbody>${tw.map(w => { const dd = Math.floor((Date.now() - w.oldest) / 864e5); return `<tr><td>${esc(tName(w.tid))}</td><td class="n num">${w.n}</td><td class="n num"><span class="pill ${dd >= 7 ? "warn" : dd >= 3 ? "gold" : "soft"}">${dd ? dd + " дн." : "сьогодні"}</span></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="panel small muted">Усі здані відповіді перевірено.</div>`}</section>` : "";
+  const who = fixedT ? `${admin ? "Викладач" : "Ваші учні"}: <b>${esc(tName(fixedT))}</b>${admin ? ` · <button class="link" data-act="hwcAllT">усі викладачі</button>` : ""}` : admin ? "Учні всієї школи: оберіть мову, викладача, групу чи індивідуального учня." : "";
   return `<div class="stack">${backCrumb("Контроль ДЗ")}
-    <div><div class="eyebrow">查 · Контроль ДЗ</div><h1 class="pt">Контроль домашніх завдань</h1><p class="muted">${admin ? "Учні всієї школи, які не здали ДЗ вчасно, і відповіді, що чекають перевірки." : "Ваші учні, які не здали ДЗ вчасно. Чернетки й ДЗ без терміну сюди не потрапляють."}</p></div>
-    ${teach}
-    <section class="stack" style="gap:10px"><div class="sh"><h2>Не здали вчасно</h2><span class="small muted num">${list.length ? `учнів: ${list.length} · ДЗ: ${totalDebt}` : ""}</span></div>
+    <div><div class="eyebrow">查 · Контроль ДЗ</div><h1 class="pt">Контроль домашніх завдань</h1><p class="muted koraw">${who}${admin ? "" : " Лише ваші групи та індивідуальні учні. Чернетки й ДЗ без терміну сюди не потрапляють."}</p></div>
+    ${langChips}
     ${filters}
-    ${list.length ? `<div class="stack" style="gap:10px">${rows}</div>` : emptyBox("好", "Боржників немає", f.cls || f.tid ? "За цим фільтром усі здали ДЗ вчасно." : "Усі учні здали ДЗ вчасно.")}</section>
+    ${sum}
+    <section class="stack" style="gap:10px"><div class="sh"><h2>Чекають перевірки</h2><span class="small muted">${admin && !f.tid ? "за викладачами" : "відповіді учнів, які ще не перевірено"}</span></div>${waitHtml}</section>
+    <section class="stack" style="gap:10px"><div class="sh"><h2>Не здали вчасно</h2><span class="small muted num">${debt.length ? `учнів: ${debt.length}` : ""}</span></div>
+    ${debt.length ? `<div class="stack" style="gap:10px">${rows}</div>` : emptyBox("好", "Боржників немає", f.cls ? "У цій групі всі здали ДЗ вчасно." : "Усі учні здали ДЗ вчасно.")}</section>
   </div>`;
 }
 function hwDetailView(h){
@@ -8237,6 +8268,10 @@ const ACT = {
   gOrderReset(i){ S.gram.order[Number(i)] = []; render(); },
   gOrderCheck(i){ i = Number(i); const q = S.grammar[S.gram.id].ex[i]; const built = (S.gram.order[i] || []).map(k => q.words[k]).join(""); const alts = [q.a, ...(q.alt || [])].map(stripP); const ok = alts.includes(stripP(built)); S.gram.ans[i] = {ok}; gramRecord(i, ok); render(); },
   period(p){ S.rank.period = p; render(); },
+  hwcLang(l){ const f = (S.hwc ||= {}); f.lang = l === "-" ? "" : l; f.tid = ""; f.cls = ""; render(); },
+  hwcReset(){ const ft = S.role === "admin" ? (S.view.tid || "") : (myTeacherId() || "__none"); if (ft){ ((S.hwcT ||= {})[ft] ||= {}).cls = ""; } else { S.hwc = {lang: "", tid: "", cls: ""}; } render(); },
+  hwcTeacher(tid){ const f = (S.hwc ||= {}); f.tid = tid; f.lang = tLang(S.teachers[tid]); f.cls = ""; render(); window.scrollTo(0, 0); },
+  hwcAllT(){ const f = (S.hwc ||= {}); f.tid = ""; f.cls = ""; f.lang = ""; ACT.allGo("hwctl"); },
   rankLang(l){ S.rank.alang = l; S.rank.afilter = ""; S.rank.aall = false; render(); window.scrollTo(0, 0); },
   rankAll(){ S.rank.aall = !S.rank.aall; render(); },
   bestM(m){ S.bestM = m || ""; render(); },
@@ -8704,8 +8739,8 @@ document.addEventListener("change", async e => {
   else if (c === "cskind"){ const a = document.getElementById("cs-age"); if (a) a.innerHTML = ageOpts(el.value, a.value); }
   else if (c === "momonth"){ if (S.medit){ moOpen(S.medit.sid, el.value); render(); } }
   else if (c === "pomopreset"){ const p = pomoLoad(); p.preset = el.value; p.run = false; p.left = pomoLen(p.phase) * 60; p.end = 0; pomoSave(); const w = document.getElementById("pomo"); if (w) w.outerHTML = pomoHtml(); pomoTick(); }
-  else if (c === "hwccls"){ (S.hwc ||= {}).cls = el.value; render(); }
-  else if (c === "hwctid"){ (S.hwc ||= {}).tid = el.value; render(); }
+  else if (c === "hwccls"){ const ft = S.role === "admin" ? (S.view.tid || "") : (myTeacherId() || "__none"); const f = ft ? ((S.hwcT ||= {})[ft] ||= {}) : (S.hwc ||= {}); f.cls = el.value; render(); }
+  else if (c === "hwctid"){ const f = (S.hwc ||= {}); f.tid = el.value; f.cls = ""; render(); }
   else if (c === "labcls"){ const prev = S.ex?.src || "level"; S.exlab = {cls: el.value}; S.ex = {key: currentCtx().key, src: srcGroup(prev) === "cv" ? "cv" : prev, running: false}; render(); }
   else if (c === "exsrc"){ const ctx = currentCtx(); S.ex = {key: ctx.key, src: el.value, running: false}; }
   else if (c === "hwkind"){ const f = el.closest("form"); if (f && S.hwEdit){ S.hwEdit = hwRead(f); S.hwEdit.addKind = el.value; render(); } }
