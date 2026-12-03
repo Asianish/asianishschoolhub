@@ -810,6 +810,7 @@ tr.top10 td{background:rgba(201,161,93,.07)}tr.top10 td:first-child{box-shadow:i
 .bellpop .bi.nk::before{content:"";position:absolute;left:2px;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--nc)}
 .nk-sub{--nc:#2f6fd6;--nb:#e7f0ff}.nk-ok{--nc:#1f8a55;--nb:#e3f6ec}.nk-redo{--nc:#d9771e;--nb:#fff0e0}.nk-late{--nc:#d23c4b;--nb:#fde7ea}.nk-soon{--nc:#c48a12;--nb:#fff6dc}
 .nk-cards{--nc:#7a4fd1;--nb:#f0e9ff}.nk-board{--nc:#d14f8a;--nb:#ffe8f2}.nk-par{--nc:#0f8f8f;--nb:#e0f6f6}.nk-new{--nc:#23806a;--nb:#e2f4ee}.nk-nocode{--nc:#c2410c;--nb:#ffeadf}.nk-wait{--nc:#3b5bd9;--nb:#e8ecff}
+.wsbtn{background:var(--gold-soft,#f3e6cc)!important;font-weight:700}
 .cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
 .mylangsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mylangsw .seg button .han{margin-right:6px}.mylangs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mylangs li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.mylangs .han{font-size:1.5rem;width:1.6em;text-align:center}.mylangs .mlt{flex:1;display:flex;flex-direction:column;min-width:0}
 .txcol{flex:1;min-width:0}.txzh{font-family:var(--f-han);font-size:1.45rem;line-height:2.25;overflow-wrap:anywhere}.txzh[data-act]{cursor:pointer}.txzh[data-act]:hover{color:var(--gold-ink)}
@@ -6941,6 +6942,126 @@ function wordById(id){
   return null;
 }
 
+// =====================================================================
+// «Прописи» — a printable writing worksheet (PDF with the school logo) from any words: all levels, chosen levels or lessons
+// =====================================================================
+const WS_FAM = {zh: '"Noto Serif SC", "KaiTi", "STKaiti", serif', ko: '"Gowun Batang", "Noto Serif KR", serif', ja: '"Klee One", "Noto Serif JP", serif'};
+const WS_SKIP = /[\s.,!?;:~～()（）\[\]\/·…\-—–、。，！？「」『』'"«»0-9A-Za-z]/;
+const wsChars = h => [...String(h || "")].filter(c => !WS_SKIP.test(c));
+function wsSources(ctx){
+  const lv = {}; for (const l of ctx.lessons) (lv[l.hsk] ||= []).push(l);
+  return {levels: ctx.levels.filter(h => lv[h]?.length), byLevel: lv, cv: ctx.cv};
+}
+function wsPick(md){
+  const ctx = currentCtx(), src = wsSources(ctx);
+  let lessons = [];
+  if (md.scope === "all") lessons = ctx.lessons;
+  else if (md.scope === "levels") lessons = ctx.lessons.filter(l => md.levels.includes(l.hsk));
+  else lessons = [...ctx.lessons, ...ctx.cv].filter(l => md.lessons.includes(l.id));
+  const words = wordsOf(lessons), seen = new Set(), items = [];
+  for (const w of words){
+    let cs = wsChars(w.h); if (md.uniq) cs = cs.filter(c => !seen.has(c));
+    cs.forEach(c => seen.add(c)); if (cs.length) items.push({w, cs});
+  }
+  return {items, nWords: items.length, nChars: items.reduce((n, x) => n + x.cs.length, 0), ctx, src};
+}
+const WS_G = {W: 1240, H: 1754, M: 66, cell: 110, cols: 10, head: 196, foot: 70, label: 40, gap: 14};
+function wsPages(items){
+  const g = WS_G, maxY = g.H - g.foot; let pages = 1, y = g.head;
+  for (const it of items){ const need = g.label + it.cs.length * g.cell + g.gap; if (y + need > maxY && y > g.head){ pages++; y = g.head; } y += need; }
+  return pages;
+}
+function wsModalHtml(md){
+  const {nWords, nChars, src, ctx} = wsPick(md), pages = nWords ? wsPages(wsPick(md).items) : 0;
+  const L = LANG_CUR, chk = (name, val, on, label, n) => `<label class="check msrow"><input type="checkbox" name="${name}" value="${esc(val)}" ${on ? "checked" : ""} data-chg="wsUpd"> <span>${label}${n != null ? ` <span class="small muted num">${n}</span>` : ""}</span></label>`;
+  const scopeBtn = (k, t) => `<label><input type="radio" name="scope" value="${k}" ${md.scope === k ? "checked" : ""} data-chg="wsUpd"><span>${t}</span></label>`;
+  const body = md.scope === "levels" ? `<div class="mslist">${src.levels.map(h => chk("lv", h, md.levels.includes(h), esc(lvName(h)), wordsOf(src.byLevel[h]).length + " сл.")).join("")}</div>`
+    : md.scope === "lessons" ? `<div class="mslist">${ctx.cv.length ? `<div class="small muted" style="font-weight:600">Лексика з уроків</div>${ctx.cv.map(l => chk("ls", l.id, md.lessons.includes(l.id), esc(l.title), l.words.length)).join("")}` : ""}${src.levels.map(h => `<div class="small muted" style="font-weight:600;margin-top:6px">${esc(lvName(h))}</div>${src.byLevel[h].map(l => chk("ls", l.id, md.lessons.includes(l.id), esc(l.title), (l.words || []).length)).join("")}`).join("")}</div>`
+    : `<p class="small muted" style="margin:0">Усі слова всіх доступних рівнів: ${src.levels.map(lvName).join(", ")}.</p>`;
+  return `<form class="mbox form" data-form="wsMake" style="max-width:600px">
+    <h2>🖌 Прописи</h2>
+    <p class="small muted" style="margin:0">Аркуш A4 з логотипом школи: зразок ${L === "ko" ? "складу" : "знака"}, три сірі ${L === "ko" ? "склади" : "знаки"} для обведення і порожні клітинки для письма. Зберігається як PDF, можна друкувати.</p>
+    <div class="mtmode" role="radiogroup" aria-label="Які слова">${scopeBtn("lessons", "📘 За уроками")}${scopeBtn("levels", "📚 За рівнями")}${scopeBtn("all", "🌐 Усі рівні")}</div>
+    ${body}
+    <div class="stack" style="gap:2px">${chk("uniq", "1", md.uniq, `Без повторів: кожен ${L === "ko" ? "склад" : "знак"} лише один раз`)}${chk("info", "1", md.info, "Підписувати вимову й переклад")}</div>
+    <div class="note info"><span>📄</span><span>${nWords ? `${nWords} ${plural(nWords, "слово", "слова", "слів")} · ${nChars} ${L === "ko" ? plural(nChars, "склад", "склади", "складів") : plural(nChars, "знак", "знаки", "знаків")} · <b>≈ ${pages} ${plural(pages, "сторінка", "сторінки", "сторінок")}</b>${pages > 120 ? ". Це дуже багато: оберіть рівень або уроки" : ""}` : "Оберіть уроки чи рівні"}</span></div>
+    <p class="err" id="ws-err" hidden></p>
+    <div class="row"><button class="btn primary" type="submit" ${nWords && pages <= 400 ? "" : "disabled"}>⬇ Завантажити PDF</button><button class="btn ghost" type="button" data-act="closeModal">Скасувати</button></div>
+  </form>`;
+}
+function wsReadForm(f){
+  const md = S.modal; if (!md || md.kind !== "ws") return;
+  const fd = new FormData(f); md.scope = fd.get("scope") || "lessons"; if (f.querySelector("[name=lv]")) md.levels = fd.getAll("lv").map(String); if (f.querySelector("[name=ls]")) md.lessons = fd.getAll("ls").map(String); md.uniq = !!fd.get("uniq"); md.info = !!fd.get("info");
+}
+let wsLibP = null;
+function wsLoadLib(){
+  return wsLibP ||= new Promise((res, rej) => { if (window.jspdf) return res(window.jspdf); const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"; sc.onload = () => res(window.jspdf); sc.onerror = () => { wsLibP = null; rej(new Error("lib")); }; document.head.appendChild(sc); });
+}
+async function wsLoadFonts(L, text){
+  if (!document.getElementById("ws-fonts")){ const l = document.createElement("link"); l.id = "ws-fonts"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400&family=Gowun+Batang:wght@400;700&family=Klee+One:wght@400;600&display=swap"; document.head.appendChild(l); await new Promise(r => { l.onload = r; l.onerror = r; setTimeout(r, 4000); }); }
+  const fam = WS_FAM[L], uniq = [...new Set(text)].join("");
+  try { for (let i = 0; i < uniq.length; i += 300) await document.fonts.load(`400 80px ${fam}`, uniq.slice(i, i + 300)); await document.fonts.load(`700 24px Manrope`, "Прописи"); } catch(e){}
+}
+async function wsLogo(){
+  try {
+    const el = document.querySelector(".foot-logo") || document.querySelector(".logo-img"); if (!el) return null;
+    const m = /url\("?([^")]+)"?\)/.exec(getComputedStyle(el).backgroundImage || ""); if (!m) return null;
+    const img = new Image(); img.src = m[1]; await img.decode(); return img;
+  } catch(e){ return null; }
+}
+function wsFit(ctx, t, max){ if (ctx.measureText(t).width <= max) return t; while (t.length > 1 && ctx.measureText(t + "…").width > max) t = t.slice(0, -1); return t + "…"; }
+async function wsMakePdf(md){
+  const {items} = wsPick(md); if (!items.length) return;
+  const L = LANG_CUR, g = WS_G, fam = WS_FAM[L];
+  toast("Готую прописи…");
+  const [lib] = await Promise.all([wsLoadLib(), wsLoadFonts(L, items.flatMap(x => x.cs).join("") + items.map(x => x.w.h).join(""))]);
+  const logo = await wsLogo();
+  const pdf = new lib.jsPDF({unit: "pt", format: "a4", compress: true});
+  const cv = document.createElement("canvas"); cv.width = g.W; cv.height = g.H; const c = cv.getContext("2d");
+  const total = wsPages(items), title = `Прописи · ${SPACES[L].name}`;
+  const scopeTxt = md.scope === "all" ? "усі рівні" : md.scope === "levels" ? md.levels.map(lvName).join(", ") : `${md.lessons.length} ${plural(md.lessons.length, "урок", "уроки", "уроків")}`;
+  let page = 0, y = 0;
+  const newPage = () => {
+    if (page) pdf.addPage();
+    page++; c.fillStyle = "#fff"; c.fillRect(0, 0, g.W, g.H);
+    if (logo){ const h = 74, w = h * logo.naturalWidth / logo.naturalHeight; c.drawImage(logo, g.M, 46, w, h); }
+    c.fillStyle = "#23483F"; c.textAlign = "right"; c.font = `700 34px Manrope, sans-serif`; c.fillText(title, g.W - g.M, 78);
+    c.font = `500 22px Manrope, sans-serif`; c.fillStyle = "#7a6a52"; c.fillText(scopeTxt, g.W - g.M, 110);
+    c.textAlign = "left"; c.fillStyle = "#2C2C2C"; c.font = `500 22px Manrope, sans-serif`; c.fillText("Ім'я: ______________________", g.M, 160); c.textAlign = "right"; c.fillText("Дата: ____________", g.W - g.M, 160);
+    c.strokeStyle = "#C9A15D"; c.lineWidth = 2; c.beginPath(); c.moveTo(g.M, 178); c.lineTo(g.W - g.M, 178); c.stroke();
+    c.textAlign = "left"; c.font = `500 18px Manrope, sans-serif`; c.fillStyle = "#9a8a70"; c.fillText("Asianish School · asianishschoolhub.com.ua", g.M, g.H - 30);
+    c.textAlign = "right"; c.fillText(`${page} / ${total}`, g.W - g.M, g.H - 30);
+    y = g.head;
+  };
+  const flush = () => pdf.addImage(cv.toDataURL("image/jpeg", .86), "JPEG", 0, 0, 595.28, 841.89, undefined, "FAST");
+  newPage();
+  for (const it of items){
+    const need = g.label + it.cs.length * g.cell + g.gap;
+    if (y + need > g.H - g.foot && y > g.head){ flush(); newPage(); }
+    // the word with its reading and translation
+    c.textAlign = "left"; c.fillStyle = "#23483F"; c.font = `600 30px ${fam}`; c.fillText(it.w.h, g.M, y + 28);
+    const hw = c.measureText(it.w.h).width;
+    if (md.info){ const rd = L === "ja" ? (it.w.k && it.w.k !== it.w.h ? it.w.k : "") + (it.w.p ? (it.w.k && it.w.k !== it.w.h ? " · " : "") + it.w.p : "") : (it.w.p || ""); const t = [rd, it.w.uk].filter(Boolean).join(" — ");
+      c.font = `500 21px Manrope, ${fam}`; c.fillStyle = "#6b6252"; c.fillText(wsFit(c, t, g.W - 2 * g.M - hw - 24), g.M + hw + 18, y + 27); }
+    y += g.label;
+    for (const ch of it.cs){
+      for (let i = 0; i < g.cols; i++){
+        const x = g.M + i * g.cell;
+        c.strokeStyle = "#e6d3ad"; c.lineWidth = 1.2; c.setLineDash([6, 6]);
+        c.beginPath(); c.moveTo(x + g.cell / 2, y + 4); c.lineTo(x + g.cell / 2, y + g.cell - 4); c.moveTo(x + 4, y + g.cell / 2); c.lineTo(x + g.cell - 4, y + g.cell / 2); c.stroke();
+        c.setLineDash([]); c.strokeStyle = "#c9a15d"; c.lineWidth = 1.6; c.strokeRect(x, y, g.cell, g.cell);
+        if (i < 4){ c.fillStyle = i === 0 ? "#1f1f1f" : "rgba(0,0,0,.17)"; c.font = `400 ${Math.round(g.cell * .74)}px ${fam}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(ch, x + g.cell / 2, y + g.cell / 2 + 3); c.textBaseline = "alphabetic"; }
+      }
+      y += g.cell;
+    }
+    y += g.gap;
+    if (page % 5 === 0) await new Promise(r => setTimeout(r, 0));
+  }
+  flush();
+  const slug = (md.scope === "all" ? "usi-rivni" : md.scope === "levels" ? md.levels.join("-") : "uroky").toLowerCase();
+  pdf.save(`Asianish-propysy-${L}-${slug}.pdf`);
+  toast(`Готово: ${total} ${plural(total, "сторінка", "сторінки", "сторінок")} PDF`);
+}
 function cardsView(){
   const ctx = currentCtx();
   const every = [...wordsOf(ctx.lessons), ...wordsOf(ctx.cv)], lvAll = wordsOf(ctx.lvLessons), bankN = ctx.preview ? 0 : bankWords().length;
@@ -6961,7 +7082,8 @@ function cardsView(){
   const chooser = `<div class="stack" style="gap:12px">${levelBar(ctx, "vocab")}
     <div class="deckrow"><span class="lbl">Колоди</span><div class="chips">${decks.map(chip).join("")}</div></div>
     ${ctx.preview ? "" : `<p class="small muted deckhint">«Повторити сьогодні» — слова, які ви вже вчили і яким сьогодні настав час повторення (через 1, 2, 4… дні). Нові слова, яких ви ще не бачили, — у колоді «Нові слова».</p>`}
-    ${lessonDecks.length ? `<div class="deckrow"><span class="lbl">Уроки ${lvName(ctx.level)}</span><div class="chips">${lessonDecks.map(chip).join("")}</div></div>` : ""}</div>`;
+    ${lessonDecks.length ? `<div class="deckrow"><span class="lbl">Уроки ${lvName(ctx.level)}</span><div class="chips">${lessonDecks.map(chip).join("")}</div></div>` : ""}
+    <div class="deckrow"><span class="lbl">Прописи</span><div class="chips"><button class="chip wsbtn" data-act="wsOpen">🖌 Завантажити прописи PDF</button></div></div></div>`;
 
   if (c.i >= c.queue.length){
     return chooser + `<div class="panel result"><span class="han" style="font-size:3rem;color:var(--gold)">好</span><h2>${c.queue.length ? "Колоду пройдено" : "Тут поки порожньо"}</h2>
@@ -8119,6 +8241,7 @@ function renderModal(){
     m.dataset.hwk = key; m.innerHTML = hwModalHtml(md); hwModalSetup(md); setTimeout(() => m.querySelector('[data-act="hwPlay"]')?.focus(), 30); return;
   }
   if (md.kind === "matShare"){ m.innerHTML = matShareHtml(md); return; }
+  if (md.kind === "ws"){ const sc = m.querySelector(".mslist")?.scrollTop || 0; m.innerHTML = wsModalHtml(md); const l = m.querySelector(".mslist"); if (l) l.scrollTop = sc; return; }
   if (md.kind === "stuLangAdd"){ m.innerHTML = stuLangAddHtml(md); return; }
   if (md.kind === "newClass"){
     const solo = md.type === "individual";
@@ -8541,6 +8664,7 @@ const ACT = {
   matType(v){ S.matF.type = v; render(); },
   matWho(w){ S.matF.who = w; render(); },
   matWords(id){ openMatWords(id); },
+  wsOpen(){ const ctx = currentCtx(); S.modal = {kind: "ws", scope: "lessons", levels: [ctx.level], lessons: ctx.lvLessons.slice(0, 1).map(l => l.id), uniq: true, info: true}; renderModal(); },
   stuLangAdd(id){ if (S.role !== "admin" || !S.stuRaw?.[id]) return; S.modal = {kind: "stuLangAdd", sid: id, L: ""}; renderModal(); },
   matShare(id){ const m = S.materials[id]; if (!m) return; S.modal = {kind: "matShare", id, sel: (m.shareTo || []).filter(c => S.classes[c])}; renderModal(); },
   matDel(id){
@@ -8664,6 +8788,11 @@ const FORM = {
       await ref.set(d);
       S.modal = null; renderModal(); toast(`Додано: ${SPACES[L].name} · ${c.name}. Учень побачить перемикач мов після оновлення сторінки`); render();
     } catch(e){ fail("Не вдалося зберегти. Перевірте інтернет і спробуйте ще раз"); }
+  },
+  async wsMake(f){
+    wsReadForm(f); const btn = f.querySelector("button[type=submit]"); if (btn){ btn.disabled = true; btn.textContent = "Готую PDF…"; }
+    try { await wsMakePdf(S.modal); S.modal = null; renderModal(); }
+    catch(e){ if (btn){ btn.disabled = false; btn.textContent = "⬇ Завантажити PDF"; } const er = $("#ws-err"); if (er){ er.textContent = "Не вдалося створити PDF. Перевірте інтернет і спробуйте ще раз."; er.hidden = false; } }
   },
   async matShare(f){
     const md = S.modal, m = md && S.materials[md.id]; if (!m) return;
@@ -8844,6 +8973,7 @@ document.addEventListener("change", async e => {
     if (!classOf(st) && v) upd.level = v;
     try { await stuUpd(id, upd); Object.assign(st, upd); toast(v ? "Рівень студента: " + lvName(v) : "Рівень — як у групі"); render(); } catch(err){ toast("Не вдалося змінити рівень"); } }
   if (c === "voicePref"){ try { localStorage.setItem("asianish.voice", el.value); } catch(e){} for (const k in NET_ONLY) delete NET_ONLY[k]; toast(el.value === "net" ? "Увімкнено онлайн-голос. Натисніть «Перевірити звук»" : el.value === "dev" ? "Лише голос пристрою" : "Автоматичний вибір голосу"); return; }
+  if (c === "wsUpd"){ const f = el.closest("form"); if (f){ wsReadForm(f); renderModal(); } return; }
   if (c === "slaLang"){ if (S.modal?.kind === "stuLangAdd"){ S.modal.L = el.value; renderModal(); } return; }
   if (c === "msAll" || c === "msOne"){ const f = el.closest("form"); if (!f) return; const boxes = [...f.querySelectorAll('input[name="cls"]')];
     if (c === "msAll") boxes.forEach(b => b.checked = el.checked); else { const all = f.querySelector('[data-chg="msAll"]'); if (all) all.checked = boxes.every(b => b.checked); }
