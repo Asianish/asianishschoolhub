@@ -1792,7 +1792,7 @@ function statsOf(st, lessons){
   const d = today(), ws = wordsOf(lessons); let mastered = 0, due = 0, learning = 0;
   for (const w of ws){ const p = st.words?.[w.id]; if (!p) continue; if (p.s >= MASTER) mastered++; else learning++; if (p.due <= d && p.s < 6) due++; }
   const acc = st.exTotal ? Math.round(100 * (st.exOk || 0) / st.exTotal) : null;
-  return {total: ws.length, mastered, due, learning, fresh: ws.length - mastered - learning, acc, exDone: st.exDone || 0, streak: streak(st), points: st.points || 0};
+  return {total: ws.length, mastered, due, learning, fresh: ws.length - mastered - learning, acc, exDone: st.exDone || 0, streak: streak(st), points: ptsAll(st)};
 }
 function periodStart(p){
   const t = new Date();
@@ -1800,10 +1800,14 @@ function periodStart(p){
   if (p === "week"){ const m = new Date(t); m.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return dstr(m); }
   return null;
 }
+// Rating points: at most DAY_CAP points a day count, the same for every student (study beyond it still counts for progress).
+// the cap starts on CAP_FROM: points of earlier days stay in the rating exactly as they were
+const DAY_CAP = 1500, CAP_FROM = "2026-12-05", dayP = (v, d) => d >= CAP_FROM ? Math.min(v?.p || 0, DAY_CAP) : (v?.p || 0);
+function ptsAll(st){ let cap = 0, raw = 0; for (const [d, v] of Object.entries(st.log || {})){ cap += dayP(v, d); raw += v?.p || 0; } return cap + Math.max(0, (st.points || 0) - raw); }
 function rankRow(st, p){
-  if (p === "all") return {pts: st.points || 0, m: masteredAll(st), c: st.cor || 0};
+  if (p === "all") return {pts: ptsAll(st), m: masteredAll(st), c: st.cor || 0};
   const from = periodStart(p); let pts = 0, m = 0, c = 0;
-  for (const [k, v] of Object.entries(st.log || {})) if (k >= from){ pts += v.p || 0; m += v.m || 0; c += v.c || 0; }
+  for (const [k, v] of Object.entries(st.log || {})) if (k >= from){ pts += dayP(v, k); m += v.m || 0; c += v.c || 0; }
   return {pts, m, c};
 }
 // Leagues: students of similar level compete with each other (level = the course of their group / individual class).
@@ -1846,7 +1850,8 @@ function logAdd(me, f, n){
   me.log = me.log || {}; const d = today(); const e = me.log[d] = me.log[d] || {}; e[f] = (e[f] || 0) + n;
   const keys = Object.keys(me.log); if (keys.length > 400) keys.sort().slice(0, keys.length - 400).forEach(k => delete me.log[k]);
 }
-function addPoints(me, n, src){ me.points = (me.points || 0) + n; logAdd(me, "p", n); if (src) logAdd(me, "p" + src, n); }
+function addPoints(me, n, src){ const was = me.log?.[today()]?.p || 0; me.points = (me.points || 0) + n; logAdd(me, "p", n); if (src) logAdd(me, "p" + src, n);
+  if (today() >= CAP_FROM && was < DAY_CAP && was + n >= DAY_CAP && onceToday(me, "cap")) setTimeout(() => toast(`Сьогодні вже ${DAY_CAP} балів — це денний максимум для рейтингу. Навчання далі зараховується в прогрес і слова, а нові бали — завтра 🌸`), 1200); }
 // Daily goal: the 10th learning action of the day gives a one-time bonus.
 function dailyCheck(me){
   const a = me.log?.[today()]?.a || 0;
@@ -3983,7 +3988,7 @@ function dashView(){
       <div class="tile"><b>${place ? place : "—"}</b><span>місце в рейтингу</span></div>
       <div class="tile"><b>${st.acc == null ? "—" : st.acc + "%"}</b><span>правильних відповідей</span></div>
       <div class="tile"><b>${st.exDone}</b><span>вправ виконано</span></div>
-      <div class="tile"><b>${st.points}</b><span>балів</span></div>
+      <div class="tile"><b>${st.points}</b><span>балів у рейтингу</span></div>
       <button class="tile tilebtn" data-act="tab" data-arg="ach"><b>${Object.keys(S.me.ach || {}).length}<small class="muted"> / ${ACH.length}</small></b><span>нагород · відкрити →</span></button>
     </div>
     <div class="panel spread" style="background:var(--accent);border-color:var(--accent);color:var(--accent-fg)">
@@ -4165,10 +4170,10 @@ function monthStats(me, ym){
   // place in the school ranking for that month (points earned in the month, same list as the ranking tab)
   let place = null;
   if (S.store === "remote"){
-    const ids = rankList("all", "", null).map(r => r.id), mp = id => { const L = S.students[id]?.log || {}; let p = 0; for (const [k, v] of Object.entries(L)) if (k.startsWith(ym)) p += v.p || 0; return p; };
+    const ids = rankList("all", "", null).map(r => r.id), mp = id => { const L = S.students[id]?.log || {}; let p = 0; for (const [k, v] of Object.entries(L)) if (k.startsWith(ym)) p += dayP(v, k); return p; };
     const rows = ids.map(id => ({id, p: mp(id)})).filter(r => r.p > 0).sort((a, b) => b.p - a.p), i = rows.findIndex(r => isMe(r.id)); place = i >= 0 ? i + 1 : null;
   }
-  return {ym, days: ds.filter(d => log[d]?.a).length, mastered: sum("m"), correct: sum("c"), points: sum("p"), actions: sum("a"), best, exN, fav: fav ? gameOf(fav[0])?.name || fav[0] : "", place};
+  return {ym, days: ds.filter(d => log[d]?.a).length, mastered: sum("m"), correct: sum("c"), points: ds.reduce((s, d) => s + dayP(log[d], d), 0), actions: sum("a"), best, exN, fav: fav ? gameOf(fav[0])?.name || fav[0] : "", place};
 }
 function monthPick(){ const t = today(), cur = ymOf(t), d = new Date(t + "T12:00:00"); d.setDate(1); d.setMonth(d.getMonth() - 1); return [cur, ymOf(dstr(d))]; }
 function monthHtml(me){
@@ -4616,7 +4621,7 @@ function tMonthScore(t, m){
   const needDays = Math.max(1, Math.min(6, Math.round(elapsed / 4)));
   let pts = 0, act = 0, com = 0;
   for (const [id, st] of studs){
-    let a = 0; for (const [d, v] of Object.entries(st.log || {})) if (monthOf(d) === m){ pts += v.p || 0; if (v.a) a++; }
+    let a = 0; for (const [d, v] of Object.entries(st.log || {})) if (monthOf(d) === m){ pts += dayP(v, d); if (v.a) a++; }
     if (a >= needDays) act++;
     if (monthlyOf(S.progs?.[id]).some(x => x.m === m)) com++;
   }
@@ -8107,7 +8112,7 @@ function bestOfMonth(m){
   const key = LANG_CUR + ":" + m + ":" + Object.keys(S.students).length + ":" + today();
   _bestCache = _bestCache && _bestCache.day === today() ? _bestCache : {day: today(), v: {}};
   if (_bestCache.v[key]) return _bestCache.v[key];
-  const out = Object.entries(S.students).filter(([id, st]) => !isStaffId(id) && stLang(st) === LANG_CUR).map(([id, st]) => { let pts = 0; for (const [d, v] of Object.entries(st.log || {})) if (d.slice(0, 7) === m) pts += v.p || 0; return {id, name: dispName(st), pts}; })
+  const out = Object.entries(S.students).filter(([id, st]) => !isStaffId(id) && stLang(st) === LANG_CUR).map(([id, st]) => { let pts = 0; for (const [d, v] of Object.entries(st.log || {})) if (d.slice(0, 7) === m) pts += dayP(v, d); return {id, name: dispName(st), pts}; })
     .filter(x => x.pts > 0).sort((a, b) => b.pts - a.pts || a.name.localeCompare(b.name, "uk")).slice(0, BEST_N);
   return (_bestCache.v[key] = out);
 }
@@ -8143,7 +8148,7 @@ function pointsRulesHtml(){
       <div class="ptscard"><div class="pthead"><span class="han">日</span>Щоденна норма</div><p class="small muted">Будь-які картки, вправи чи граматика</p><ul>
         ${row("+" + PTS.daily, DAILY_GOAL + " навчальних дій за день", "раз на день; серія днів показує, скільки днів поспіль ви вчилися")}</ul></div>
     </div>
-    <div class="note"><span>⚖️</span><span><b>Чесні правила.</b> Повторне перегортання картки чи повтор тієї самої вправи бали не додає. Власні слова й слова зі словника в «Банці слів» допомагають вчитися, але балів не дають. Рейтинг за тиждень і місяць рахує лише бали, зароблені в цей період. У рейтингу видно тільки ім'я або псевдонім.</span></div>
+    <div class="note"><span>⚖️</span><span><b>Чесні правила.</b> Повторне перегортання картки чи повтор тієї самої вправи бали не додає. Власні слова й слова зі словника в «Банці слів» допомагають вчитися, але балів не дають. З 5 грудня 2026 у рейтинг іде <b>не більше ${DAY_CAP} балів за день</b> — однаково для всіх, щоб новачки й старші рівні мали рівні шанси; навчання понад це зараховується в прогрес. Рейтинг за тиждень і місяць рахує лише бали, зароблені в цей період. У рейтингу видно тільки ім'я або псевдонім.</span></div>
   </section>`;
 }
 function myPointsHtml(){
