@@ -810,6 +810,7 @@ tr.top10 td{background:rgba(201,161,93,.07)}tr.top10 td:first-child{box-shadow:i
 .bellpop .bi.nk::before{content:"";position:absolute;left:2px;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--nc)}
 .nk-sub{--nc:#2f6fd6;--nb:#e7f0ff}.nk-ok{--nc:#1f8a55;--nb:#e3f6ec}.nk-redo{--nc:#d9771e;--nb:#fff0e0}.nk-late{--nc:#d23c4b;--nb:#fde7ea}.nk-soon{--nc:#c48a12;--nb:#fff6dc}
 .nk-cards{--nc:#7a4fd1;--nb:#f0e9ff}.nk-board{--nc:#d14f8a;--nb:#ffe8f2}.nk-par{--nc:#0f8f8f;--nb:#e0f6f6}.nk-new{--nc:#23806a;--nb:#e2f4ee}.nk-nocode{--nc:#c2410c;--nb:#ffeadf}.nk-wait{--nc:#3b5bd9;--nb:#e8ecff}
+.leftrow{padding:10px 12px;border-top:0!important;border-radius:14px;background:rgba(201,161,93,.1)}.chip[disabled]{opacity:.6;cursor:default}
 .wsbtn{background:var(--gold-soft,#f3e6cc)!important;font-weight:700}
 .cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
 .mylangsw{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mylangsw .seg button .han{margin-right:6px}.mylangs{list-style:none;margin:0;padding:0;display:grid;gap:8px}.mylangs li{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.mylangs .han{font-size:1.5rem;width:1.6em;text-align:center}.mylangs .mlt{flex:1;display:flex;flex-direction:column;min-width:0}
@@ -6930,7 +6931,12 @@ function bankUpdateResults(){ const r = $("#bank-results"); if (r) r.innerHTML =
 // =====================================================================
 // FLASHCARDS
 // =====================================================================
+// «ще вчити»: words not yet seen, marked «Повторити», or due for review today — those marked «Знаю» wait for their next date
+const wLeft = (p, d) => !p || (p.due <= d && p.s < 6);
+const deckBase = deck => String(deck).startsWith("left:") ? String(deck).slice(5) : String(deck);
+const lessonDeck = (deck, ctx) => { const b = deckBase(deck); return b === "cv" || b.startsWith("cv:") || ctx.lvLessons.some(l => l.id === b) || ctx.lessons.some(l => l.id === b); };
 function deckWords(deck, ctx){
+  if (String(deck).startsWith("left:")){ const prog = ctx.me?.words || {}, d = today(); return deckWords(deck.slice(5), ctx).filter(id => wLeft(prog[id], d)); }
   const prog = ctx.me?.words || {}, d = today();
   const lvAll = wordsOf(ctx.lvLessons), every = [...wordsOf(ctx.lessons), ...wordsOf(ctx.cv)];
   const rank = w => { const p = prog[w.id]; if (p && p.due <= d) return 0; if (!p) return 1; return 2; };
@@ -7098,21 +7104,29 @@ function cardsView(){
   decks.push(["all", "Усі слова " + lvName(ctx.level), lvAll.length]);
   if (ctx.cvL.length) decks.push(["cv", "Лексика з уроків", wordsOf(ctx.cvL).length]);
   if (!ctx.preview) decks.push(["bank", "Банка слів", bankN]);
-  if (c.deck.startsWith("cv:")){ const l = ctx.cv.find(x => "cv:" + x.id === c.deck); if (l) decks.push([c.deck, l.title, l.words.length]); }
+  const base = deckBase(c.deck);
+  if (base.startsWith("cv:")){ const l = ctx.cv.find(x => "cv:" + x.id === base); if (l) decks.push([base, l.title, l.words.length]); }
   const lessonDecks = ctx.lvLessons.map(l => [l.id, l.title, (l.words || []).length]);
   const chip = ([id, n, k]) => id === "bank" && !k
     ? `<button class="chip" data-act="tab" data-arg="bank" title="Банка порожня: додайте слова">${esc(n)}<span class="c">0</span></button>`
-    : `<button class="chip" aria-pressed="${c.deck === id}" data-act="startDeck" data-arg="${esc(id)}">${esc(n)}<span class="c">${k}</span></button>`;
+    : `<button class="chip" aria-pressed="${base === id}" data-act="startDeck" data-arg="${esc(id)}">${esc(n)}<span class="c">${k}</span></button>`;
+  // for one lesson (or lesson vocabulary): all its words, or only the ones still to learn
+  const leftN = !ctx.preview && lessonDeck(c.deck, ctx) ? deckWords("left:" + base, ctx).length : -1, allN = leftN >= 0 ? deckWords(base, ctx).length : 0;
+  const leftRow = leftN >= 0 ? `<div class="deckrow leftrow"><span class="lbl">Які слова</span><div class="chips">
+      <button class="chip" aria-pressed="${c.deck === base}" data-act="startDeck" data-arg="${esc(base)}">Усі слова уроку<span class="c">${allN}</span></button>
+      <button class="chip" aria-pressed="${c.deck === "left:" + base}" data-act="startDeck" data-arg="left:${esc(base)}" ${leftN ? "" : "disabled"}>${leftN ? "Лише ті, що ще вчити" : "Усе вже знаєте ✓"}<span class="c">${leftN}</span></button></div>
+      <span class="small muted" style="flex-basis:100%">«Ще вчити» — нові слова, ті, що ви позначили «Повторити», і ті, яким сьогодні час повторення. Слова з «Знаю» повернуться у свій день.</span></div>` : "";
   const chooser = `<div class="stack" style="gap:12px">${levelBar(ctx, "vocab")}
     <div class="deckrow"><span class="lbl">Колоди</span><div class="chips">${decks.map(chip).join("")}</div></div>
     ${ctx.preview ? "" : `<p class="small muted deckhint">«Повторити сьогодні» — слова, які ви вже вчили і яким сьогодні настав час повторення (через 1, 2, 4… дні). Нові слова, яких ви ще не бачили, — у колоді «Нові слова».</p>`}
     ${lessonDecks.length ? `<div class="deckrow"><span class="lbl">Уроки ${lvName(ctx.level)}</span><div class="chips">${lessonDecks.map(chip).join("")}</div></div>` : ""}
+    ${leftRow}
     <div class="deckrow"><span class="lbl">Прописи</span><div class="chips"><button class="chip wsbtn" data-act="wsOpen">🖌 Завантажити прописи PDF</button></div></div></div>`;
 
   if (c.i >= c.queue.length){
     return chooser + `<div class="panel result"><span class="han" style="font-size:3rem;color:var(--gold)">好</span><h2>${c.queue.length ? "Колоду пройдено" : "Тут поки порожньо"}</h2>
       <p class="muted">${c.queue.length ? `Карток переглянуто: ${c.done}. Слова, які ви повторили сьогодні, повернуться за розкладом інтервального повторення.` : "Оберіть іншу колоду або рівень вище."}</p>
-      <div class="row" style="justify-content:center"><button class="btn primary" data-act="startDeck" data-arg="all">Усі слова ${lvName(ctx.level)}</button>${!ctx.preview ? `<button class="btn" data-act="tab" data-arg="ex">До вправ</button>` : ""}</div></div>`;
+      <div class="row" style="justify-content:center">${leftN > 0 ? `<button class="btn primary" data-act="startDeck" data-arg="left:${esc(base)}">Ще вчити з цього уроку (${leftN})</button>` : ""}<button class="btn ${leftN > 0 ? "" : "primary"}" data-act="startDeck" data-arg="all">Усі слова ${lvName(ctx.level)}</button>${!ctx.preview ? `<button class="btn" data-act="tab" data-arg="ex">До вправ</button>` : ""}</div></div>`;
   }
   const w = wordById(c.queue[c.i]); if (!w){ c.i++; return cardsView(); }
   const p = prog[w.id], s = p ? Math.min(p.s, MASTER) : 0;
