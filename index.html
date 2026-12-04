@@ -1764,6 +1764,8 @@ function wordsOf(lessons){ const out = []; for (const l of lessons) for (const w
 const allWords = () => wordsOf(lessonsSorted());
 // "Лексика з уроків": words a teacher adds after a class session, visible only to that group / student
 const cvOf = classId => classId ? Object.values(S.cvocab).filter(d => d.classId === classId).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.updatedAt || 0) - (a.updatedAt || 0)) : [];
+// words of a shared material are lesson vocabulary (cards and exercises); its link and note go to «Матеріали від вчителів»
+const cvSplit = cv => ({cvL: cv.filter(l => !l.mat || l.words.length).map(l => l.mat ? {...l, links: []} : l), tm: cv.filter(l => l.mat && l.links.length)});
 const cvLesson = d => ({id: d.id, title: d.title || "Заняття", hsk: "", words: d.words || [], cv: true, date: d.date || "", links: Array.isArray(d.links) ? d.links : [], note: d.note || "", mat: !!d.matId});
 // "Банка слів": a student's own list. Own words (id "own…") never earn points or count as mastered.
 const isOwn = id => String(id).startsWith("own");
@@ -2177,7 +2179,7 @@ function currentCtx(){
   const lessons = availLessons(st, cls);
   const lvLessons = lessons.filter(l => l.hsk === level);
   const grammar = availGrammar(st, cls);
-  const cv = cvOf(cls?.id).map(cvLesson), cvL = cv.filter(l => !l.mat), tm = cv.filter(l => l.mat);
+  const cv = cvOf(cls?.id).map(cvLesson), cvL = cvSplit(cv).cvL, tm = cvSplit(cv).tm;
   // cv: everything (word lookup by id); cvL: «Лексика з уроків» only; tm: «Матеріали від вчителів»
   return {key: base + ":" + level, base, lessons, lvLessons, level, levels, course, grammar, cv, cvL, tm, me: preview ? null : st, preview, classId: cls?.id || ""};
 }
@@ -2222,7 +2224,7 @@ function bellItems(){
         else if (h.due === tm) add({id: "tmr:" + h.id, t: dayStart(td), g: "时", tone: "info", k: "Завтра термін здачі", title: h.title, act: "hw:" + h.id});
       }
     }
-    try { for (const l of currentCtx().tm){ const d = S.cvocab[l.id] || {}; const t = d.updatedAt || dayStart(l.date || td); add({id: "mat:" + l.id + ":" + t, t, g: "材", tone: "info", k: "Новий матеріал від викладача", title: l.title, meta: l.words.length ? [l.words.length + " " + plural(l.words.length, "слово", "слова", "слів")] : null, act: "tm"}); } } catch(e){}
+    try { for (const l of currentCtx().tm){ const d = S.cvocab[l.id] || {}; const t = d.updatedAt || dayStart(l.date || td); add({id: "mat:" + l.id + ":" + t, t, g: "材", tone: "info", k: "Новий матеріал від викладача", title: l.title, act: "tm"}); } } catch(e){}
     try { const sv = statsOf(S.me, availLessons(S.me, classOf(S.me))); if (sv.due > 0) add({id: "rev:" + td, t: dayStart(td), g: "卡", tone: "info", k: "Слова на повторення", meta: ["слів до повторення: " + sv.due], act: "cards"}); } catch(e){}
   } else {
     const admin = S.role === "admin", mine = new Set((admin ? classesSorted() : classesOf(myTeacherId())).map(c => c.id));
@@ -2426,7 +2428,7 @@ function labCtx(){
   const level = S.level, cls = lab.cls ? S.classes[lab.cls] : null;
   const classes = cls ? [cls] : labTeacherClasses();
   const cv = classes.flatMap(c => cvOf(c.id).map(d => { const l = cvLesson(d); if (!cls) l.title = (c.name || "Група") + " · " + l.title; return l; }));
-  return {key: "lab:" + (lab.cls || "all") + ":" + level, base: "lab", lessons, lvLessons: lessons.filter(l => l.hsk === level), level, levels, course: levels[levels.length - 1], grammar: grammarSorted(), cv, cvL: cv.filter(l => !l.mat), tm: cv.filter(l => l.mat), me: null, preview: true, classId: cls?.id || ""};
+  return {key: "lab:" + (lab.cls || "all") + ":" + level, base: "lab", lessons, lvLessons: lessons.filter(l => l.hsk === level), level, levels, course: levels[levels.length - 1], grammar: grammarSorted(), cv, ...cvSplit(cv), me: null, preview: true, classId: cls?.id || ""};
 }
 function exLabView(){
   const lab = S.exlab || {cls: ""}, cls = labTeacherClasses();
@@ -2565,7 +2567,7 @@ function matShareHtml(md){
   const nothing = !(m.words || []).length && !hwSafeUrl(m.url);
   return `<form class="mbox form" data-form="matShare" style="max-width:560px">
     <h2>Поділитися матеріалом</h2>
-    <p class="small muted" style="margin:0">«${esc(m.title)}»${(m.words || []).length ? ` · ${m.words.length} ${plural(m.words.length, "слово", "слова", "слів")}` : ""}${hwSafeUrl(m.url) ? " · посилання" : ""}. Обрані студенти побачать його в окремому розділі «Матеріали від вчителів»${(m.words || []).length ? " і зможуть вчити слова картками та вправами" : ""}.</p>
+    <p class="small muted" style="margin:0">«${esc(m.title)}»${(m.words || []).length ? ` · ${m.words.length} ${plural(m.words.length, "слово", "слова", "слів")}` : ""}${hwSafeUrl(m.url) ? " · посилання" : ""}. Обрані студенти побачать посилання в розділі «Матеріали від вчителів», а слова — у «Лексиці з уроків»${(m.words || []).length ? " і зможуть вчити слова картками та вправами" : ""}.</p>
     ${nothing ? `<div class="note"><span>ℹ️</span><span>У матеріалі ще немає ні посилання, ні слів. Спочатку додайте слова.</span></div>` : ""}
     ${ts.length ? `<label class="check msrow msall"><input type="checkbox" data-chg="msAll" ${ts.length && ts.every(c => sel.has(c.id)) ? "checked" : ""}> <b>${S.role === "admin" ? "Усім групам і учням цієї мови" : "Усім моїм студентам"}</b> <span class="small muted">(${ts.length})</span></label>
     <div class="mslist">${groups.length ? `<div class="small muted" style="font-weight:600">Групи</div>${groups.map(box).join("")}` : ""}${solo.length ? `<div class="small muted" style="font-weight:600;margin-top:6px">Індивідуальні учні</div>${solo.map(box).join("")}` : ""}</div>`
@@ -6830,15 +6832,13 @@ function cvStudentView(){
 }
 // ---------- «Матеріали від вчителів»: what teachers shared from their «Матеріали» (links, notes, words) — apart from lesson vocabulary
 function tmStudentView(){
-  const ctx = currentCtx(), stu = !ctx.preview, all = wordsOf(ctx.tm);
-  if (!ctx.tm.length) return emptyBox("材", "Матеріалів від вчителів поки немає", "Тут з'являться посилання, файли й добірки слів, якими поділиться ваш викладач.");
-  return `<div class="spread"><p class="muted" style="max-width:60ch">Додаткові матеріали від вашого викладача: відео, статті, тексти та добірки слів. Слова з них можна вчити картками та вправами.</p>
-      ${all.length ? `<div class="row"><button class="btn primary" data-act="deckTab" data-arg="tm">Картки: усі слова (${all.length})</button><button class="btn" data-act="exSrc" data-arg="tm">Вправа з усіма</button></div>` : ""}</div>
+  const ctx = currentCtx();
+  if (!ctx.tm.length) return emptyBox("材", "Матеріалів від вчителів поки немає", "Тут з'являться відео, статті, презентації та інші посилання, якими поділиться ваш викладач.");
+  return `<p class="muted" style="max-width:60ch;margin:0">Додаткові матеріали від вашого викладача: відео, статті, тексти, презентації. Відкривайте їх тут у будь-який час.</p>
     ${ctx.tm.map(l => `<section class="panel stack" style="gap:12px">
       <div class="spread"><div><div class="eyebrow">📎 Від викладача${l.date ? " · " + fmtDate(l.date) : ""}</div><h3>${esc(l.title)}</h3>${l.note ? `<p class="small muted" style="margin:4px 0 0">${esc(l.note)}</p>` : ""}</div>
-        ${l.words.length ? `<div class="row"><span class="small muted">${l.words.length} ${plural(l.words.length,"слово","слова","слів")}</span><button class="btn sm primary" data-act="deckTab" data-arg="cv:${esc(l.id)}">Картки</button><button class="btn sm" data-act="exSrc" data-arg="cv:${esc(l.id)}">Вправа</button></div>` : ""}</div>
+        ${l.words.length ? `<button class="btn sm" data-act="tab" data-arg="cv">Слова до нього (${l.words.length}) — у «Лексиці з уроків» →</button>` : ""}</div>
       ${cvLinksHtml(l.links)}
-      ${l.words.length ? `<div class="wlist">${wordsOf([l]).map(w => wordRow(w, {bank: stu})).join("")}</div>` : ""}
     </section>`).join("")}`;
 }
 // ---------- «Банка слів»
@@ -6995,7 +6995,7 @@ function wsModalHtml(md){
   const L = LANG_CUR, chk = (name, val, on, label, n) => `<label class="check msrow"><input type="checkbox" name="${name}" value="${esc(val)}" ${on ? "checked" : ""} data-chg="wsUpd"> <span>${label}${n != null ? ` <span class="small muted num">${n}</span>` : ""}</span></label>`;
   const scopeBtn = (k, t) => `<label><input type="radio" name="scope" value="${k}" ${md.scope === k ? "checked" : ""} data-chg="wsUpd"><span>${t}</span></label>`;
   const body = md.scope === "levels" ? `<div class="mslist">${src.levels.map(h => chk("lv", h, md.levels.includes(h), esc(lvName(h)), wordsOf(src.byLevel[h]).length + " сл.")).join("")}</div>`
-    : md.scope === "lessons" ? `<div class="mslist">${ctx.cvL.length ? `<div class="small muted" style="font-weight:600">Лексика з уроків</div>${ctx.cvL.map(l => chk("ls", l.id, md.lessons.includes(l.id), esc(l.title), l.words.length)).join("")}` : ""}${ctx.tm.some(l => l.words.length) ? `<div class="small muted" style="font-weight:600;margin-top:6px">Матеріали від вчителів</div>${ctx.tm.filter(l => l.words.length).map(l => chk("ls", l.id, md.lessons.includes(l.id), esc(l.title), l.words.length)).join("")}` : ""}${src.levels.map(h => `<div class="small muted" style="font-weight:600;margin-top:6px">${esc(lvName(h))}</div>${src.byLevel[h].map(l => chk("ls", l.id, md.lessons.includes(l.id), esc(l.title), (l.words || []).length)).join("")}`).join("")}</div>`
+    : md.scope === "lessons" ? `<div class="mslist">${ctx.cvL.length ? `<div class="small muted" style="font-weight:600">Лексика з уроків</div>${ctx.cvL.map(l => chk("ls", l.id, md.lessons.includes(l.id), esc(l.title), l.words.length)).join("")}` : ""}${src.levels.map(h => `<div class="small muted" style="font-weight:600;margin-top:6px">${esc(lvName(h))}</div>${src.byLevel[h].map(l => chk("ls", l.id, md.lessons.includes(l.id), esc(l.title), (l.words || []).length)).join("")}`).join("")}</div>`
     : `<p class="small muted" style="margin:0">Усі слова всіх доступних рівнів: ${src.levels.map(lvName).join(", ")}.</p>`;
   return `<form class="mbox form" data-form="wsMake" style="max-width:600px">
     <h2>🖌 Прописи</h2>
@@ -7092,7 +7092,6 @@ function cardsView(){
   if (!ctx.preview) decks.push(["due", "Повторити сьогодні", dueN], ["new", "Нові слова " + lvName(ctx.level), newN]);
   decks.push(["all", "Усі слова " + lvName(ctx.level), lvAll.length]);
   if (ctx.cvL.length) decks.push(["cv", "Лексика з уроків", wordsOf(ctx.cvL).length]);
-  if (wordsOf(ctx.tm).length) decks.push(["tm", "Матеріали від вчителів", wordsOf(ctx.tm).length]);
   if (!ctx.preview) decks.push(["bank", "Банка слів", bankN]);
   if (c.deck.startsWith("cv:")){ const l = ctx.cv.find(x => "cv:" + x.id === c.deck); if (l) decks.push([c.deck, l.title, l.words.length]); }
   const lessonDecks = ctx.lvLessons.map(l => [l.id, l.title, (l.words || []).length]);
@@ -7380,7 +7379,7 @@ function exMenu(ctx){
       <option value="level" ${src === "level" ? "selected" : ""}>Увесь ${lvName(ctx.level)} (${lvAll.length})</option><option value="every" ${src === "every" ? "selected" : ""}>Усі доступні рівні (${every.length})</option>
       ${ctx.lvLessons.map(l => `<option value="${esc(l.id)}" ${src === l.id ? "selected" : ""}>${esc(l.title)} (${(l.words || []).length})</option>`).join("")}</select></div>`;
   else if (grp === "cv") sub = cvAll.length ? `<div class="field" style="min-width:240px"><label for="ex-src">Заняття</label><select class="input" id="ex-src" data-chg="exsrc">
-      ${(() => { const opt = l => `<option value="cv:${esc(l.id)}" ${src === "cv:" + l.id ? "selected" : ""}>${esc(l.title)}${l.date ? " · " + dL(fmtDate(l.date), new Date(l.date + "T12:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"})) : ""} (${l.words.length})</option>`, tmW = ctx.tm.filter(l => l.words.length);
+      ${(() => { const opt = l => `<option value="cv:${esc(l.id)}" ${src === "cv:" + l.id ? "selected" : ""}>${esc(l.title)}${l.date ? " · " + dL(fmtDate(l.date), new Date(l.date + "T12:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"})) : ""} (${l.words.length})</option>`, tmW = [];
         return (ctx.cvL.length ? `<optgroup label="Лексика з уроків"><option value="cv" ${src === "cv" ? "selected" : ""}>${dL("Усі заняття", "All lessons")} (${wordsOf(ctx.cvL).length})</option>${ctx.cvL.map(opt).join("")}</optgroup>` : "")
           + (tmW.length ? `<optgroup label="Матеріали від вчителів"><option value="tm" ${src === "tm" ? "selected" : ""}>Усі матеріали (${wordsOf(tmW).length})</option>${tmW.map(opt).join("")}</optgroup>` : ""); })()}</select></div>`
       : `<p class="small muted" style="max-width:52ch">${ctx.preview ? "Для цієї групи ще немає лексики з занять. Додайте її у вкладці «Лексика з уроків»." : "Викладач ще не додав слова з ваших занять. Щойно додасть — вони з'являться тут."}</p>`;
