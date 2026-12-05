@@ -1028,7 +1028,14 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
   window.ASIANISH_SB = sb;
   // ---------- фото й голосові домашніх завдань: приватне сховище "hw" (хто що бачить — вирішують правила в базі) ----------
   window.ASIANISH_PHOTO = {
-    async up(path, blob){ const {error} = await sb.storage.from("hw").upload(path, blob, {contentType: String(blob.type || "image/jpeg").split(";")[0], upsert: false}); if (error) throw Object.assign(new Error(error.message), {code: /bucket/i.test(error.message || "") ? "no_bucket" : /mime|type/i.test(error.message || "") ? "no_type" : /size|large|exceed/i.test(error.message || "") ? "too_big" : "error"}); return path; },
+    async up(path, blob){
+      const put = () => sb.storage.from("hw").upload(path, blob, {contentType: String(blob.type || "image/jpeg").split(";")[0], upsert: false});
+      // phones often keep a tab open for hours: the sign-in token may have expired, so refresh it and try once more
+      try { await sb.auth.getSession(); } catch(_){}
+      let {error} = await put();
+      if (error && !/bucket|mime|type|size|large|exceed|already exists|duplicate/i.test(error.message || "")){ try { await sb.auth.refreshSession(); } catch(_){} ({error} = await put()); }
+      if (error) console.warn("[asianish] upload:", error.message || error);
+      if (error) throw Object.assign(new Error(error.message), {code: /bucket/i.test(error.message || "") ? "no_bucket" : /mime|type/i.test(error.message || "") ? "no_type" : /size|large|exceed/i.test(error.message || "") ? "too_big" : "error"}); return path; },
     async urls(paths){ if (!paths.length) return {}; const {data, error} = await sb.storage.from("hw").createSignedUrls(paths, 3600); if (error) throw new Error(error.message); const o = {}; (data || []).forEach(x => { if (x && x.path && x.signedUrl) o[x.path] = x.signedUrl; }); return o; },
     async rm(paths){ if (!paths.length) return; const {error} = await sb.storage.from("hw").remove(paths); if (error) throw new Error(error.message); }
   };
@@ -5253,7 +5260,7 @@ async function phCommit(k, prefix){
   const jobs = [...phPend(k).map((x, i) => ({blob: x.blob, path: `${prefix}-${rnd(i)}.jpg`, ph: 1})), ...vPend(k).map((x, i) => ({blob: x.blob, d: x.d, path: `${prefix}-a${rnd(i)}.${vExt(x.blob.type)}`}))];
   for (const j of jobs){
     try { await phApi().up(j.path, j.blob); added.push(j.path); if (j.ph) photos.push(j.path); else voices.push({p: j.path, d: j.d}); }
-    catch(e){ toast(e.code === "no_bucket" ? "Фото й голосові ще не підключені: адміністраторці треба один раз запустити SQL для фото в Supabase" : e.code === "no_type" ? "Голосові ще не підключені: адміністраторці треба ще раз запустити оновлений SQL для фото в Supabase" : "Не вдалося завантажити файл. Перевірте інтернет і спробуйте ще раз"); if (added.length) phApi().rm(added).catch(() => {}); return null; }
+    catch(e){ toast(e.code === "no_bucket" ? "Фото й голосові ще не підключені: адміністраторці треба один раз запустити SQL для фото в Supabase" : e.code === "no_type" ? "Голосові ще не підключені: адміністраторці треба ще раз запустити оновлений SQL для фото в Supabase" : ("Не вдалося завантажити файл. Оновіть сторінку й спробуйте ще раз" + (e.message ? ` (${String(e.message).slice(0, 80)})` : ""))); if (added.length) phApi().rm(added).catch(() => {}); return null; }
   }
   return {photos, voices, added};
 }
