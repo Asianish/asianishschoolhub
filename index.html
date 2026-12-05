@@ -2357,7 +2357,8 @@ const CATLOAD_HTML = window.ASIANISH_CATLOAD || document.querySelector("#app .ca
 const SCROLL_SEL = ".tablewrap,.tabs,.chips,.rkcols,[data-keepscroll]";
 function scrollSnap(app){ const out = []; app.querySelectorAll(SCROLL_SEL).forEach((el, i) => { if (el.scrollLeft > 0) out.push([el.className, i, el.scrollLeft]); }); return out; }
 function scrollRestore(app, snap){ if (!snap.length) return; const els = app.querySelectorAll(SCROLL_SEL); for (const [cn, i, x] of snap){ const el = els[i]; if (el && el.className === cn) el.scrollLeft = x; } }
-const uiHeld = () => (!!S.ptrDown && Date.now() - S.ptrDown < 15000) || document.activeElement?.tagName === "SELECT";
+// a live re-draw while the phone's file picker is open would replace the input, and the chosen photos would be lost
+const uiHeld = () => (!!S.ptrDown && Date.now() - S.ptrDown < 15000) || (!!S.filePick && Date.now() - S.filePick < 180000) || document.activeElement?.tagName === "SELECT";
 document.addEventListener("pointerdown", e => { if (e.target.closest?.("#app")) S.ptrDown = Date.now(); }, true);
 const ptrUp = () => { if (!S.ptrDown) return; S.ptrDown = false; setTimeout(() => { if (S.pendRender && !uiHeld()) onData(); }, 0); };
 document.addEventListener("pointerup", ptrUp, true); document.addEventListener("pointercancel", ptrUp, true);
@@ -5254,6 +5255,10 @@ async function recStart(k){
 }
 const vExt = t => /mp4|m4a|aac/.test(t) ? "m4a" : /ogg/.test(t) ? "ogg" : /mpeg|mp3/.test(t) ? "mp3" : "webm";
 const phCount = k => phSavedOf(k).filter(p => !phDrop(k).has(p)).length + phPend(k).length;
+document.addEventListener("click", e => { if (e.target?.matches?.("input[type=file]")) S.filePick = Date.now(); }, true);
+const filePickEnd = () => { if (!S.filePick) return; S.filePick = 0; setTimeout(() => { if (S.pendRender && !uiHeld()) onData(); }, 300); };
+document.addEventListener("change", e => { if (e.target?.matches?.("input[type=file]")) setTimeout(filePickEnd, 0); }, true);
+window.addEventListener("focus", () => { if (S.filePick) setTimeout(() => { if (S.filePick && Date.now() - S.filePick > 1500) filePickEnd(); }, 1500); });
 document.addEventListener("change", async e => {
   const inp = e.target.closest?.("[data-phin]"); if (!inp) return;
   const k = inp.dataset.phin, max = HW_PH_MAX[k[0]], files = [...inp.files]; inp.value = "";
