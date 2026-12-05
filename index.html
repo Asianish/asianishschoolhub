@@ -2380,9 +2380,12 @@ function render(){
   else if (staffUI()) html = teacherView();
   else if (!S.me) html = registerView();
   else html = studentView();
-  const scSnap = scrollSnap(app);
+  const scSnap = scrollSnap(app), vKey = JSON.stringify([S.phase, S.view, S.hwSel || "", S.hwOpen || "", LANG_CUR]), y0 = window.scrollY, same = vKey === render.vKey;
   app.innerHTML = html;
   scrollRestore(app, scSnap); S.pendRender = false;
+  // the same page re-drawn by live data must stay where the reader is (actions that change the page scroll on their own)
+  if (same && Math.abs(window.scrollY - y0) > 1) window.scrollTo(0, y0);
+  render.vKey = vKey;
   tyRestore(tySnapNow);
   try { jaHelp(); } catch(_){}
   renderModal();
