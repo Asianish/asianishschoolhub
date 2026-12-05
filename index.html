@@ -1029,7 +1029,9 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
   // ---------- фото й голосові домашніх завдань: приватне сховище "hw" (хто що бачить — вирішують правила в базі) ----------
   window.ASIANISH_PHOTO = {
     async up(path, blob){
-      const put = () => sb.storage.from("hw").upload(path, blob, {contentType: String(blob.type || "image/jpeg").split(";")[0], upsert: false});
+      // a stalled connection must not leave the button on «Завантажую…» forever
+      const put = () => Promise.race([sb.storage.from("hw").upload(path, blob, {contentType: String(blob.type || "image/jpeg").split(";")[0], upsert: false}),
+        new Promise(r => setTimeout(() => r({error: {message: "timeout: інтернет надто повільний, спробуйте ще раз"}}), Math.max(90000, (blob.size || 0) / 50)))]);
       // phones often keep a tab open for hours: the sign-in token may have expired, so refresh it and try once more
       try { await sb.auth.getSession(); } catch(_){}
       let {error} = await put();
@@ -1944,7 +1946,8 @@ async function boot(){
   db.collection("students").onSnapshot(q => { S.stuRaw = {}; S.stuGone = new Set(); S.stuDel = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.deleted){ S.stuGone.add(d.id); if (x.name) S.stuDel[d.id] = x; } else S.stuRaw[d.id] = x; }); S.students = stuExpand(S.stuRaw); S.loaded.students = true; syncMe(); onData(); }, fail);
   // Homework: the database rules decide what each person receives (a student gets only tasks for her and her own answers).
   [["homework", "hw"], ["hwsub", "hwsub"], ["hwfb", "hwfb"]].forEach(([col, key]) => db.collection(col).onSnapshot(q => {
-    S[key] = {}; q.docs.forEach(d => S[key][d.id] = {...d.data(), id: d.id}); S.hwMissing = false;
+    S[key] = {}; if (key === "hw") S.hwBin = {};
+    q.docs.forEach(d => { const x = {...d.data(), id: d.id}; if (key === "hw" && x.deleted) S.hwBin[d.id] = x; else S[key][d.id] = x; }); S.hwMissing = false;
     S.hwGot = {...(S.hwGot || {}), [key]: 1};
     if (S.hwGot.hw && S.hwGot.hwsub && S.hwGot.hwfb && S.me && !staffUI() && S.store === "remote") setTimeout(() => { if (checkAch()) saveMe(); }, 600);
     if (S.phase === "ready" && !document.activeElement?.closest?.("form.hwform,[data-form=hwSave],[data-form=hwCheck]")) render();
@@ -2381,6 +2384,7 @@ function render(){
   else if (staffUI()) html = teacherView();
   else if (!S.me) html = registerView();
   else html = studentView();
+  html = inAppBanner() + html;
   const scSnap = scrollSnap(app), vKey = JSON.stringify([S.phase, S.view, S.hwSel || "", S.hwOpen || "", LANG_CUR]), y0 = window.scrollY, same = vKey === render.vKey;
   app.innerHTML = html;
   scrollRestore(app, scSnap); S.pendRender = false;
@@ -2388,6 +2392,7 @@ function render(){
   if (same && Math.abs(window.scrollY - y0) > 1) window.scrollTo(0, y0);
   render.vKey = vKey;
   tyRestore(tySnapNow);
+  try { draftsRestore(); } catch(_){}
   try { jaHelp(); } catch(_){}
   renderModal();
   fillNames();
@@ -4821,7 +4826,7 @@ function hwCardStudent(h){
   const sid = S.testAs ? "" : S.uid, st = hwState(h, sid), s = hwSub(h.id, sid), f = hwFb(h.id, sid);
   const open = S.hwOpen === h.id || st === "todo" || st === "redo";
   const t = S.teachers[h.teacherId];
-  const form = st !== "checked" ? `<form class="form hwform" data-form="hwSubmit" data-id="${esc(h.id)}">
+  const form = st !== "checked" ? `<form class="form hwform" data-form="hwSubmit" data-id="${esc(h.id)}" data-draft="s|${esc(h.id)}">
       ${h.answer !== "check" ? `<div class="field"><label for="hw-t-${esc(h.id)}">Ваша відповідь${hwTasks(h).length ? " (необов'язково, якщо завдання на платформі виконано)" : ""}</label><textarea class="input" id="hw-t-${esc(h.id)}" name="text" rows="4" maxlength="${HW_MAX}" placeholder="Напишіть відповідь, речення чи переклад…">${esc(s?.text || "")}</textarea></div>` : ""}
       ${phApi() ? phField("s|" + h.id, s?.photos) + voiceField("s|" + h.id, s?.voices) : ""}
       <div class="field"><label for="hw-l-${esc(h.id)}">Посилання на роботу (необов'язково)</label><input class="input" id="hw-l-${esc(h.id)}" name="link" type="text" inputmode="url" autocomplete="off" maxlength="400" value="${esc(s?.link || "")}" placeholder="https://docs.google.com/…"></div>
@@ -4903,11 +4908,24 @@ function hwListStaff(classId){
     ${solos.length ? `<div class="sh"><h3>Індивідуальні учні</h3><span class="small muted num">${solos.length}</span></div><div class="stack" style="gap:10px">${solos.map(folder).join("")}</div>` : ""}
     ${orphan.length ? `<div class="sh"><h3>Без групи</h3></div><div class="stack" style="gap:10px">${orphan.map(h => hwItem(h, "")).join("")}</div>` : ""}`;
 }
+// «Нещодавно видалені ДЗ»: 30 days to restore, then removed for good (with answers and files)
+const hwBinMine = h => S.role === "admin" || h.createdBy === S.uid || h.teacherId === staffTid() || (h.classIds || []).some(c => S.classes[c]?.teacherId === staffTid());
+function hwBinHtml(){
+  const since = Date.now() - 30 * 864e5, rows = Object.values(S.hwBin || {}).filter(h => (h.deletedAt || 0) > since && hwBinMine(h)).sort((a, b) => b.deletedAt - a.deletedAt);
+  if (!rows.length) return "";
+  return `<section class="stack" style="gap:8px;margin-top:18px"><div class="sh"><h2>Нещодавно видалені ДЗ</h2><span class="small muted">Відновлюються разом із відповідями учнів протягом 30 днів</span></div>
+    ${rows.map(h => `<div class="panel spread" style="padding:12px 16px"><div><b>${esc(h.title)}</b><div class="small muted">${esc((h.classIds || []).map(c => S.classes[c]?.name).filter(Boolean).join(", ") || "індивідуально")} · видалено ${fmtDate(dstr(new Date(h.deletedAt)))}</div></div><button class="btn sm" data-act="hwRestore" data-arg="${esc(h.id)}">↩ Відновити</button></div>`).join("")}</section>`;
+}
+function hwBinPurge(){
+  if (S.hwPurged || !S.isTeacher || !S.hwBin) return; S.hwPurged = true;
+  const lim = Date.now() - 30 * 864e5;
+  for (const h of Object.values(S.hwBin)) if ((h.deletedAt || 0) < lim && hwBinMine(h)) ACT.hwPurge(h.id);
+}
 function hwStaffView(){
-  setTimeout(phCleanup, 1500);
+  setTimeout(phCleanup, 1500); setTimeout(hwBinPurge, 2500);
   const e = S.hwEdit; if (e) return hwEditView(e);
   const h = S.hwSel && S.hw?.[S.hwSel]; if (h) return hwDetailView(h);
-  return `<div class="stack">${backCrumb("Домашні завдання")}<div class="spread"><div><div class="eyebrow">作业 · Домашні завдання</div><h1 class="pt">Домашні завдання</h1></div><button class="btn sm gold" data-act="go" data-arg="hwctl">查 Контроль ДЗ</button></div>${hwListStaff("")}</div>`;
+  return `<div class="stack">${backCrumb("Домашні завдання")}<div class="spread"><div><div class="eyebrow">作业 · Домашні завдання</div><h1 class="pt">Домашні завдання</h1></div><button class="btn sm gold" data-act="go" data-arg="hwctl">查 Контроль ДЗ</button></div>${hwListStaff("")}${hwBinHtml()}</div>`;
 }
 // ---------- «Контроль ДЗ»: who has overdue homework (teachers: their own students; admin: everyone + teachers' unchecked answers)
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
@@ -4991,7 +5009,7 @@ function hwDetailView(h){
       ${sub?.at ? `${sub.text || sub.link || !(sub.photos?.length || sub.voices?.length) ? `<div class="hwtext">${sub.text ? hwText(sub.text) : `<span class="muted">${h.answer === "check" ? "Позначено як виконане" : "Без тексту"}</span>`}${sub.link ? `<br><a href="${esc(sub.link)}" target="_blank" rel="noopener noreferrer">${esc(sub.link)}</a>` : ""}</div>` : ""}${fb?.photosGone ? "" : voiceList(sub.voices) + phGallery(sub.photos)}<span class="small muted">здано ${fmtDate(String(sub.date || "").slice(0, 10))}${sub.photos?.length && !fb?.photosGone ? ` · фото: ${sub.photos.length}` : ""}${sub.voices?.length && !fb?.photosGone ? ` · голосових: ${sub.voices.length}` : ""}</span>` : ""}
       ${hwResRow(h, id)}
       ${fb && (fb.text || fb.mark || fb.photos?.length || fb.voices?.length) && !ed ? `<div class="small"><b>Ваш коментар${fb.mark ? " · оцінка " + esc(fb.mark) : ""}:</b> ${hwText(fb.text || "")}</div>${voiceList(fb.voices)}${phGallery(fb.photos)}` : ""}${fb?.photosGone ? phGoneNote : ""}
-      ${ed ? `<form class="form" data-form="hwCheck" data-sid="${esc(id)}">
+      ${ed ? `<form class="form" data-form="hwCheck" data-sid="${esc(id)}" data-draft="f|${esc(h.id)}|${esc(id)}">
           <div class="field"><label for="hwf-t">Коментар для учня</label><textarea class="input" id="hwf-t" name="text" rows="3" maxlength="1500">${esc(fb?.text || "")}</textarea></div>
           ${phApi() ? voiceField("t|" + h.id + "|" + id, fb?.voices) + phField("t|" + h.id + "|" + id, fb?.photos) : ""}
           <div class="row" style="gap:10px;align-items:flex-end"><div class="field" style="max-width:140px"><label for="hwf-m">Оцінка (необов'язково)</label><input class="input" id="hwf-m" name="mark" maxlength="10" value="${esc(fb?.mark || "")}" placeholder="12 / A / ✓"></div>
@@ -5133,10 +5151,20 @@ const HW_PH_MAX = {s: 5, t: Infinity, h: Infinity}, HW_PH_DAYS = 45, HW_V_MAX = 
 const phApi = () => window.ASIANISH_PHOTO || null;
 const phPend = k => (S.hwPend ||= {})[k] ||= [];
 const phDrop = k => (S.hwDrop ||= {})[k] ||= new Set();
-async function phCompress(file){
+// iPhone HEIC photos open only in Safari: elsewhere they are converted to JPG first (the converter loads only when needed)
+let heicP = null;
+const heicLib = () => heicP ||= new Promise((res, rej) => { if (window.heic2any) return res(window.heic2any); const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"; sc.onload = () => window.heic2any ? res(window.heic2any) : rej(new Error("heic")); sc.onerror = () => { heicP = null; rej(new Error("heic")); }; document.head.appendChild(sc); });
+async function phCompress(file, again){
   const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    let img;
+    try { img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; }); }
+    catch(err){
+      if (again || !(/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name || ""))) throw err;
+      toast("Перетворюю фото з iPhone у JPG…");
+      const conv = await (await heicLib())({blob: file, toType: "image/jpeg", quality: .85});
+      return phCompress(Array.isArray(conv) ? conv[0] : conv, true);
+    }
     for (const [side, q] of [[1600, .8], [1280, .7], [1000, .6]]){
       const k = Math.min(1, side / Math.max(img.width, img.height)), c = document.createElement("canvas");
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -6617,6 +6645,30 @@ function hwQNext(e, i, hci){
   const q = e.qs[e.i]; e.hci++; HWR.qw = null;
   if (e.hci >= q.chars.length) exAnswer(!e.hhint && !e.hskip && e.hmiss <= 2 * q.chars.length);
   else render();
+}
+// ---- inside Telegram / Instagram / Facebook: Google sign-in, photos and sound may not work — suggest a real browser
+const IN_APP = (() => { const u = navigator.userAgent || ""; return /FBAN|FBAV|Instagram|Line\/|Telegram|; wv\)|\bwv\b/i.test(u) || (/iPhone|iPad/.test(u) && /AppleWebKit/.test(u) && !/Safari|CriOS|FxiOS|EdgiOS/.test(u)); })();
+function inAppBanner(){
+  if (!IN_APP || S.inAppOff) return "";
+  return `<div class="note bad" style="margin:12px auto;max-width:1100px"><span>🌐</span><span>Ви відкрили платформу всередині застосунку (Telegram, Instagram…). Тут можуть не працювати вхід через Google, фото й звук. Натисніть <b>⋯</b> або <b>⋮</b> угорі → <b>«Відкрити в браузері»</b> (Safari чи Chrome). <button class="btn sm ghost" data-act="inAppOff" style="margin-left:6px">Зрозуміло</button></span></div>`;
+}
+// ---- drafts of homework answers and teacher comments: kept on this device until sent (a closed tab or a crashed browser loses nothing)
+const draftKey = k => "asianish.draft." + (S.uid || "x") + "." + k;
+function draftDel(k){ try { localStorage.removeItem(draftKey(k)); } catch(_){} }
+document.addEventListener("input", e => {
+  const f = e.target.closest?.("form[data-draft]"); if (!f || !/^(text|link|mark)$/.test(e.target.name || "")) return;
+  const d = {}; for (const n of ["text", "link", "mark"]){ const el = f.elements[n]; if (el) d[n] = el.value; }
+  try { localStorage.setItem(draftKey(f.dataset.draft), JSON.stringify({...d, at: Date.now()})); } catch(_){}
+});
+function draftsRestore(){
+  document.querySelectorAll("form[data-draft]").forEach(f => {
+    if (f.dataset.drOk) return; f.dataset.drOk = "1";
+    let d = null; try { d = JSON.parse(localStorage.getItem(draftKey(f.dataset.draft)) || "null"); } catch(_){}
+    if (!d || Date.now() - (d.at || 0) > 14 * 864e5) return;
+    let got = false;
+    for (const n of ["text", "link", "mark"]){ const el = f.elements[n]; if (el && d[n] && !el.value.trim() && el !== document.activeElement){ el.value = d[n]; got = true; } }
+    if (got && !S.draftNote?.[f.dataset.draft]){ S.draftNote = {...(S.draftNote || {}), [f.dataset.draft]: 1}; toast("Відновлено незбережену чернетку відповіді ✍️"); }
+  });
 }
 function hwAfterRender(){
   const el = document.getElementById("bs-q"); if (!el || el.dataset.on) return; el.dataset.on = "1";
@@ -8704,13 +8756,25 @@ const ACT = {
   phPendDel(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), n = Number(a.slice(i + 1)), L = phPend(k); const [x] = L.splice(n, 1); if (x) URL.revokeObjectURL(x.url); const box = document.querySelector(`[data-phbox="${CSS.escape(k)}"]`); if (box) box.innerHTML = phPendHtml(k); },
   hwFbEdit(sid){ S.hwFbEdit = sid || null; render(); setTimeout(() => document.getElementById("hwf-t")?.focus(), 30); },
   async hwDel(id){
-    if (S.hwDelAsk !== id){ S.hwDelAsk = id; toast("Натисніть «Видалити» ще раз, щоб видалити це ДЗ разом із відповідями"); setTimeout(() => { if (S.hwDelAsk === id) S.hwDelAsk = null; }, 6000); return; }
-    S.hwDelAsk = null;
+    const h = S.hw?.[id]; if (!h || !S.isTeacher) return;
+    if (!window.confirm(`Видалити ДЗ «${h.title}»?\n\nУчні перестануть його бачити. Відповіді учнів збережуться, і ДЗ можна відновити протягом 30 днів (внизу сторінки «Домашні завдання» → «Нещодавно видалені ДЗ»).`)) return;
+    try { const body = {...h, deleted: true, deletedAt: Date.now(), deletedBy: S.uid || ""}; delete body.id; await S.db.doc("homework/" + id).set(body); S.hwSel = null; toast("ДЗ видалено. Його можна відновити протягом 30 днів"); render(); }
+    catch(e){ toast("Не вдалося видалити: " + (e.message || e)); }
+  },
+  inAppOff(){ S.inAppOff = true; render(); },
+  async hwRestore(id){
+    const h = S.hwBin?.[id]; if (!h || !S.isTeacher) return;
+    try { const body = {...h}; delete body.id; delete body.deleted; delete body.deletedAt; delete body.deletedBy; body.updatedAt = Date.now(); await S.db.doc("homework/" + id).set(body); toast(`ДЗ «${h.title}» відновлено`); render(); }
+    catch(e){ toast("Не вдалося відновити: " + (e.message || e)); }
+  },
+  // the final removal of a homework (with answers and files) — only for the bin after 30 days
+  async hwPurge(id){
     try {
       const files = [...(S.hw?.[id]?.photos || [])]; for (const d of [...Object.values(S.hwsub || {}), ...Object.values(S.hwfb || {})]) if (d.hwId === id) files.push(...(d.photos || []), ...(d.voices || []).map(v => v.p));
       for (const col of ["hwsub", "hwfb"]) for (const d of Object.values(S[col] || {})) if (d.hwId === id) await S.db.doc(col + "/" + d.id).delete().catch(() => {});
-      await S.db.doc("homework/" + id).delete(); if (files.length && phApi()) phApi().rm(files).catch(() => {}); S.hwSel = null; toast("ДЗ видалено"); render();
-    } catch(e){ toast("Не вдалося видалити"); }
+      const bh = S.hwBin?.[id]; if (bh) files.push(...(bh.photos || []), ...(bh.files || []).map(f => f.p));
+      await S.db.doc("homework/" + id).delete(); if (files.length && phApi()) phApi().rm(files).catch(() => {});
+    } catch(e){}
   },
   delStu(id){
     if (!S.isTeacher) return;
@@ -8990,17 +9054,20 @@ Object.assign(FORM, {
     const btn = f.querySelector("button[type=submit]"), lbl = btn?.textContent; if (btn){ btn.disabled = true; if (phPend(pk).length || vPend(pk).length || S.rec?.k === pk) btn.textContent = "Завантажую…"; }
     const r = await phCommit(pk, `${id}/${S.uid}/s`); if (btn){ btn.disabled = false; btn.textContent = lbl; } if (!r) return;
     const body = {...(hwSub(id, S.uid) || {}), hwId: id, sid: S.uid, classId: S.me?.classId || "", name: dispName(S.me || {}), text, link, photos: r.photos, voices: r.voices, at: Date.now(), date: today()}; delete body.id;
-    if (await dbSet("hwsub/" + hwKey(id, S.uid), body, "Відповідь надіслано викладачу")){ S.hwsub = {...(S.hwsub || {}), [hwKey(id, S.uid)]: {...body, id: hwKey(id, S.uid)}}; phDone(pk); S.hwOpen = null; render(); }
+    if (await dbSet("hwsub/" + hwKey(id, S.uid), body, "Відповідь надіслано викладачу")){ S.hwsub = {...(S.hwsub || {}), [hwKey(id, S.uid)]: {...body, id: hwKey(id, S.uid)}}; phDone(pk); draftDel("s|" + id); S.hwOpen = null; render(); }
     else if (r.added.length) phApi().rm(r.added).catch(() => {});
   },
   async hwCheck(f, btn){
     const h = S.hw?.[S.hwSel], sid = f.dataset.sid; if (!h || !sid) return;
     const fd = new FormData(f), how = btn?.value === "redo" ? "redo" : "ok";
     const old = hwFb(h.id, sid);
-    const pk = "t|" + h.id + "|" + sid, btns = [...f.querySelectorAll("button[type=submit]")]; btns.forEach(b => b.disabled = true);
+    const pk = "t|" + h.id + "|" + sid;
+    if (how === "ok" && !String(fd.get("text") || "").trim() && !String(fd.get("mark") || "").trim() && !phCount(pk) && !vCount(pk) && !(S.rec?.k === pk)
+      && !window.confirm("Відгук порожній: без коментаря, фото, голосового й оцінки.\nУчень побачить лише позначку «Перевірено ✓».\n\nНадіслати так?")) return;
+    const btns = [...f.querySelectorAll("button[type=submit]")]; btns.forEach(b => b.disabled = true);
     const r = phApi() ? await phCommit(pk, `${h.id}/${sid}/t`) : {photos: old?.photos || [], voices: old?.voices || [], added: []}; btns.forEach(b => b.disabled = false); if (!r) return;
     const body = {hwId: h.id, sid: baseSid(sid), text: String(fd.get("text") || "").trim().slice(0, 1500), mark: String(fd.get("mark") || "").trim().slice(0, 10), photos: r.photos, voices: r.voices, checked: how === "ok", redo: how === "redo", redos: (old?.redos || 0) + (how === "redo" && !old?.redo ? 1 : 0), at: Date.now(), by: S.uid || ""};
-    if (await dbSet("hwfb/" + hwKey(h.id, sid), body, how === "ok" ? "Перевірено" : "Повернуто на доопрацювання")){ S.hwfb = {...(S.hwfb || {}), [hwKey(h.id, sid)]: {...body, id: hwKey(h.id, sid)}}; phDone(pk); S.hwFbEdit = null; render(); }
+    if (await dbSet("hwfb/" + hwKey(h.id, sid), body, how === "ok" ? "Перевірено" : "Повернуто на доопрацювання")){ S.hwfb = {...(S.hwfb || {}), [hwKey(h.id, sid)]: {...body, id: hwKey(h.id, sid)}}; phDone(pk); draftDel("f|" + h.id + "|" + sid); S.hwFbEdit = null; render(); }
     else if (r.added.length) phApi().rm(r.added).catch(() => {});
   },
   async tawGive(f){
