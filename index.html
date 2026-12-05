@@ -1941,7 +1941,7 @@ async function boot(){
   db.collection("classes").onSnapshot(q => { S.classes = {}; q.docs.forEach(d => S.classes[d.id] = {...d.data(), id: d.id}); S.loaded.classes = true; onData(); }, fail);
   db.collection("lessons").onSnapshot(q => { S.lessonsRaw = {}; q.docs.forEach(d => S.lessonsRaw[d.id] = {...d.data(), id: d.id}); locAll(true); S.loaded.lessons = true; onData(); }, fail);
   db.collection("grammar").onSnapshot(q => { S.grammarRaw = {}; q.docs.forEach(d => S.grammarRaw[d.id] = {...d.data(), id: d.id}); locAll(true); S.loaded.grammar = true; onData(); }, fail);
-  db.collection("students").onSnapshot(q => { S.stuRaw = {}; S.stuGone = new Set(); q.docs.forEach(d => { const x = d.data(); if (x && x.deleted) S.stuGone.add(d.id); else S.stuRaw[d.id] = x; }); S.students = stuExpand(S.stuRaw); S.loaded.students = true; syncMe(); onData(); }, fail);
+  db.collection("students").onSnapshot(q => { S.stuRaw = {}; S.stuGone = new Set(); S.stuDel = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.deleted){ S.stuGone.add(d.id); if (x.name) S.stuDel[d.id] = x; } else S.stuRaw[d.id] = x; }); S.students = stuExpand(S.stuRaw); S.loaded.students = true; syncMe(); onData(); }, fail);
   // Homework: the database rules decide what each person receives (a student gets only tasks for her and her own answers).
   [["homework", "hw"], ["hwsub", "hwsub"], ["hwfb", "hwfb"]].forEach(([col, key]) => db.collection(col).onSnapshot(q => {
     S[key] = {}; q.docs.forEach(d => S[key][d.id] = {...d.data(), id: d.id}); S.hwMissing = false;
@@ -2675,7 +2675,7 @@ function nocodeHtml(){
   const rows = un.map(([id, st]) => `<tr><td><b>${esc(st.name)}</b>${st.alias ? `<div class="small muted">псевдонім: ${esc(st.alias)}</div>` : ""}</td>
       <td>${st.joinedAt ? fmtDate(st.joinedAt) : "—"}</td><td>${st.level ? esc(lvName(st.level)) + " " + langPill(lvLang(st.level)) : "не вказав"}</td>
       <td><select class="input" style="min-height:34px;padding:4px 8px;width:auto;max-width:280px" data-chg="assign" data-id="${esc(id)}" aria-label="Група для ${esc(st.name)}">${optsOf(st)}</select></td>
-      <td><button class="btn sm ${S.delStu === id ? "danger" : "ghost"}" data-act="delStu" data-arg="${esc(id)}">${S.delStu === id ? "Точно видалити?" : "Видалити"}</button></td></tr>`).join("");
+      <td><button class="btn sm ghost" data-act="delStu" data-arg="${esc(id)}">Видалити</button></td></tr>`).join("");
   return `<section id="nocode" class="stack" style="gap:10px"><div class="sh"><h2>Нові учні без коду</h2><span class="pill warn num">${un.length}</span></div>
     <p class="small muted" style="margin:0;max-width:72ch">Зареєструвалися без коду від викладача. Їх бачите лише ви: викладачі не бачать їх і не отримують сповіщень, доки ви не призначите людину в групу. Незнайомих можна видалити.</p>
     <div class="tablewrap"><table><thead><tr><th>Ім'я</th><th>Зареєструвався</th><th>Рівень (сам обрав)</th><th>Куди призначити</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
@@ -2765,6 +2765,7 @@ function adminHome(){
     </section>
     ${orphans.length ? `<section><div class="sh"><h2>Групи без викладача</h2><span class="small muted">Призначте викладача у налаштуваннях групи</span></div><div class="cards">${orphans.map(classCard).join("")}</div></section>` : ""}
     ${un.length ? `<section><div class="sh"><h2>Нові студенти без групи</h2></div>${studentTable(un)}</section>` : ""}
+    ${delListHtml()}
     ${dataCheckHtml()}
     <section>
       <div class="sh"><h2>Інструменти</h2></div>
@@ -2809,6 +2810,7 @@ function teacherHome(t){
       <div class="cards">${solos.map(classCard).join("") || `<button class="ccard add" data-act="newClass" data-arg="individual"><b>Додати учня</b><span class="small">Для індивідуальних занять</span></button>`}</div>
     </section>
     ${un.length ? `<section><div class="sh"><h2>Нові студенти без групи</h2><span class="small muted">Зареєструвалися без коду. Оберіть їм групу</span></div>${studentTable(un, t.id)}</section>` : ""}
+    ${delListHtml()}
     <section>
       <div class="sh"><h2>Інструменти</h2></div>
       <div class="exgrid">
@@ -2954,6 +2956,17 @@ function stuLangAddHtml(md){
     : `<p>Учень уже вивчає всі мови школи.</p><div class="row"><button class="btn ghost" type="button" data-act="closeModal">Закрити</button></div>`}
   </form>`;
 }
+// «Нещодавно видалені»: profiles deleted in the last 30 days that still hold their progress
+function delListHtml(){
+  if (!S.isTeacher) return "";
+  const since = Date.now() - 30 * 864e5, mine = cid => S.role === "admin" || S.classes[cid]?.teacherId === staffTid(), rows = [];
+  for (const [id, x] of Object.entries(S.stuDel || {})) if ((x.deletedAt || 0) > since && mine(x.classId)) rows.push({arg: id, x, L: "", at: x.deletedAt});
+  for (const [id, x] of Object.entries(S.stuRaw || {})) for (const [L, a] of Object.entries(x.alt || {})) if (a && a.deleted && a.classId && (a.deletedAt || 0) > since && mine(a.classId)) rows.push({arg: id + "|" + L, x: {...a, name: x.name, alias: x.alias, useAlias: x.useAlias}, L, at: a.deletedAt});
+  if (!rows.length) return "";
+  rows.sort((a, b) => b.at - a.at);
+  return `<section><div class="sh"><h2>Нещодавно видалені</h2><span class="small muted">30 днів після видалення профіль можна відновити разом із прогресом</span></div>
+    <div class="stack" style="gap:8px">${rows.map(r => { const c = S.classes[r.x.classId]; return `<div class="panel spread" style="padding:12px 16px"><div><b>${esc(r.x.name || "Студент")}</b>${r.x.alias && r.x.useAlias ? ` <span class="muted">(${esc(r.x.alias)})</span>` : ""}<div class="small muted">${c ? esc(c.name) + " · " : ""}${esc(lvName(r.x.level || c?.course || ""))}${r.L ? " · профіль " + esc(LGEN(r.L)) : ""} · видалено ${fmtDate(dstr(new Date(r.at)))}</div></div><button class="btn sm" data-act="stuRestore" data-arg="${esc(r.arg)}">↩ Відновити</button></div>`; }).join("")}</div></section>`;
+}
 function studentTable(entries, tid){
   if (!entries.length) return emptyBox("学", "Поки що немає студентів", "Студенти з'являться тут після реєстрації з кодом цієї групи.");
   const o = (c, id) => `<option value="${esc(c.id)}" ${c.id === id ? "selected" : ""}>${esc(c.name)}</option>`;
@@ -2970,7 +2983,7 @@ function studentTable(entries, tid){
       <td><select class="input" style="min-height:34px;padding:4px 8px;width:auto" data-chg="assign" data-id="${esc(id)}" aria-label="Група студента">${opts(st.classId)}</select></td>
       <td>${(() => { const cls = classOf(st), cur = lvoOk(st, cls), lv = LVSETS[cls ? clsLang(cls) : stLang(st)] || HSK;
         return `<select class="input" style="min-height:34px;padding:4px 8px;width:auto" data-chg="stlevel" data-id="${esc(id)}" aria-label="Рівень студента">${cls ? `<option value="" ${cur ? "" : "selected"}>як у групі (${esc(lvName(cls.course || HSK[0]))})</option>` : ""}${lv.map(h => `<option value="${h}" ${h === (cur || (!cls ? st.level : "")) ? "selected" : ""}>${lvName(h)}</option>`).join("")}</select>`; })()}</td>
-      <td><button class="btn sm ${S.delStu === id ? "danger" : "ghost"}" data-act="delStu" data-arg="${esc(id)}" title="Видалити профіль студента">${S.delStu === id ? "Точно видалити?" : "Видалити"}</button></td></tr>`;
+      <td><button class="btn sm ghost" data-act="delStu" data-arg="${esc(id)}" title="Видалити профіль студента">Видалити</button></td></tr>`;
   }).join("");
   return `<div class="tablewrap"><table><thead><tr><th>Студент</th><th class="n">Опановано</th><th class="n">Повторити</th><th class="n">Вчить</th><th class="n">Граматика</th><th class="n">Точність</th><th class="n">Вправи</th><th class="n">Серія</th><th class="n">Бали</th><th class="n">Тиждень</th><th class="n">Нагороди</th><th>Активність</th><th>Група</th><th>Рівень</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
@@ -8293,6 +8306,11 @@ function renderModal(){
   if (md.kind === "matShare"){ m.innerHTML = matShareHtml(md); return; }
   if (md.kind === "ws"){ const sc = m.querySelector(".mslist")?.scrollTop || 0; m.innerHTML = wsModalHtml(md); const l = m.querySelector(".mslist"); if (l) l.scrollTop = sc; return; }
   if (md.kind === "stuLangAdd"){ m.innerHTML = stuLangAddHtml(md); return; }
+  if (md.kind === "delStu"){ const st = S.students[md.sid] || {}, c = S.classes[st.classId];
+    m.innerHTML = `<div class="mbox stack" style="max-width:460px"><h2>Видалити профіль?</h2>
+      <p style="margin:0"><b>${esc(st.name || "Студент")}</b>${st.alias && st.useAlias ? ` <span class="muted">(у рейтингу: ${esc(st.alias)})</span>` : ""}<br><span class="small muted">${c ? esc(c.name) + " · " : ""}${esc(lvName(st.level || c?.course || ""))}${sidAlt(md.sid) ? " · профіль " + esc(LGEN(sidAlt(md.sid))) : ""}</span></p>
+      <p class="small muted" style="margin:0">Студент зникне з групи й рейтингу. Прогрес зберігається: профіль можна відновити внизу сторінки в розділі «Нещодавно видалені».</p>
+      <div class="row"><button class="btn danger" data-act="delStuGo">Так, видалити</button><button class="btn ghost" data-act="closeModal">Скасувати</button></div></div>`; return; }
   if (md.kind === "newClass"){
     const solo = md.type === "individual";
     m.innerHTML = `<form class="mbox form" data-form="newClass">
@@ -8689,17 +8707,30 @@ const ACT = {
       await S.db.doc("homework/" + id).delete(); if (files.length && phApi()) phApi().rm(files).catch(() => {}); S.hwSel = null; toast("ДЗ видалено"); render();
     } catch(e){ toast("Не вдалося видалити"); }
   },
-  async delStu(id){
+  delStu(id){
     if (!S.isTeacher) return;
-    if (S.delStu !== id){ S.delStu = id; render(); setTimeout(() => { if (S.delStu === id){ S.delStu = null; render(); } }, 6000); return; }
-    S.delStu = null;
-    // a "deleted" mark instead of an empty row: the student's open tab sees it and does not re-create the profile
+    const st = S.students[id]; if (!st) return;
+    S.modal = {kind: "delStu", sid: id}; renderModal();
+  },
+  async delStuGo(){
+    const md = S.modal; if (!md || md.kind !== "delStu" || !S.isTeacher) return; const id = md.sid; S.modal = null; renderModal();
+    // a "deleted" mark on top of the full profile: the student's open tab does not re-create it, and the profile can be restored
     try {
-      if (sidAlt(id)){ await stuUpd(id, {deleted: true, deletedAt: Date.now(), by: S.uid || ""}); await progWrite(id, null).catch(() => {}); toast(`Профіль учня з ${LGEN(sidAlt(id))} видалено (інші мови учня залишилися)`); }
-      else { await S.db.doc("students/" + id).set({deleted: true, deletedAt: Date.now(), by: S.uid || ""}); await S.db.doc("progress/" + id).delete().catch(() => {}); toast("Профіль студента видалено"); }
+      const mark = {deleted: true, deletedAt: Date.now(), by: S.uid || ""};
+      if (sidAlt(id)){ await stuUpd(id, mark); toast(`Профіль учня з ${LGEN(sidAlt(id))} видалено. Його можна відновити внизу сторінки «Нещодавно видалені»`); }
+      else { const r = await S.db.doc("students/" + id).get(); const cur = r.exists ? r.data() : {}; await S.db.doc("students/" + id).set({...cur, ...mark}); toast("Профіль студента видалено. Його можна відновити внизу сторінки «Нещодавно видалені»"); }
     }
     catch(e){ toast("Не вдалося видалити"); }
     render();
+  },
+  async stuRestore(arg){
+    if (!S.isTeacher) return; const [id, L] = String(arg).split("|");
+    try {
+      const ref = S.db.doc("students/" + id), r = await ref.get(); if (!r.exists) return; const d = r.data();
+      if (L){ d.alt = {...(d.alt || {})}; if (!d.alt[L]) return; const a = {...d.alt[L]}; delete a.deleted; delete a.deletedAt; delete a.by; d.alt[L] = a; }
+      else { delete d.deleted; delete d.deletedAt; delete d.by; }
+      d.updatedAt = Date.now(); await ref.set(d); toast(`Профіль «${dispName(L ? {...d, ...d.alt[L]} : d)}» відновлено`); render();
+    } catch(e){ toast("Не вдалося відновити"); }
   },
   setLang(l){ setLang(l); },
   tachNext(){ S.modal = null; if ((S.tachQueue || []).length) tShowNext(); else { renderModal(); render(); } },
