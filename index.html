@@ -2410,7 +2410,7 @@ function render(){
   else if (staffUI()) html = teacherView();
   else if (!S.me) html = registerView();
   else html = studentView();
-  html = inAppBanner() + html;
+  html = newVerBanner() + inAppBanner() + html;
   const scSnap = scrollSnap(app), vKey = JSON.stringify([S.phase, S.view, S.hwSel || "", S.hwOpen || "", LANG_CUR]), y0 = window.scrollY, same = vKey === render.vKey;
   app.innerHTML = html;
   scrollRestore(app, scSnap); S.pendRender = false;
@@ -6673,6 +6673,22 @@ function hwQNext(e, i, hci){
   if (e.hci >= q.chars.length) exAnswer(!e.hhint && !e.hskip && e.hmiss <= 2 * q.chars.length);
   else render();
 }
+// ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
+const BUILD = "2026-12-06-v1";
+async function verCheck(){
+  if (S.newVer || location.protocol === "file:") return;
+  try {
+    const t = await (await fetch(location.pathname + "?v=" + Date.now(), {cache: "no-store"})).text();
+    const m = /const BUILD = "([^"]+)"/.exec(t);
+    if (m && m[1] !== BUILD){ S.newVer = m[1]; render(); }
+  } catch(_){}
+}
+setTimeout(verCheck, 20000); setInterval(verCheck, 15 * 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (S.verAt || 0) > 5 * 60000){ S.verAt = Date.now(); verCheck(); } });
+function newVerBanner(){
+  if (!S.newVer) return "";
+  return `<div class="note info" style="margin:12px auto;max-width:1100px;border:1px solid var(--gold)"><span>✨</span><span><b>Платформа оновилась.</b> Натисніть, щоб побачити нові можливості — ваш прогрес збережено. <button class="btn sm gold" data-act="verReload" style="margin-left:6px">Оновити сторінку</button></span></div>`;
+}
 // ---- inside Telegram / Instagram / Facebook: Google sign-in, photos and sound may not work — suggest a real browser
 const IN_APP = (() => { const u = navigator.userAgent || ""; return /FBAN|FBAV|Instagram|Line\/|Telegram|; wv\)|\bwv\b/i.test(u) || (/iPhone|iPad/.test(u) && /AppleWebKit/.test(u) && !/Safari|CriOS|FxiOS|EdgiOS/.test(u)); })();
 function inAppBanner(){
@@ -8792,6 +8808,7 @@ const ACT = {
   },
   // «Лексика з уроків»: each lesson's words stay folded until opened (the lesson list stays short)
   cvFold(id){ const o = S.cvOpen ||= new Set(); o.has(id) ? o.delete(id) : o.add(id); render(); },
+  verReload(){ try { flush(); } catch(_){} setTimeout(() => location.reload(), 600); },
   inAppOff(){ S.inAppOff = true; render(); },
   async hwRestore(id){
     const h = S.hwBin?.[id]; if (!h || !S.isTeacher) return;
