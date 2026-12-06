@@ -810,6 +810,7 @@ tr.top10 td{background:rgba(201,161,93,.07)}tr.top10 td:first-child{box-shadow:i
 .bellpop .bi.nk::before{content:"";position:absolute;left:2px;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--nc)}
 .nk-sub{--nc:#2f6fd6;--nb:#e7f0ff}.nk-ok{--nc:#1f8a55;--nb:#e3f6ec}.nk-redo{--nc:#d9771e;--nb:#fff0e0}.nk-late{--nc:#d23c4b;--nb:#fde7ea}.nk-soon{--nc:#c48a12;--nb:#fff6dc}
 .nk-cards{--nc:#7a4fd1;--nb:#f0e9ff}.nk-board{--nc:#d14f8a;--nb:#ffe8f2}.nk-par{--nc:#0f8f8f;--nb:#e0f6f6}.nk-new{--nc:#23806a;--nb:#e2f4ee}.nk-nocode{--nc:#c2410c;--nb:#ffeadf}.nk-wait{--nc:#3b5bd9;--nb:#e8ecff}
+.cvfold{align-self:flex-start}
 .leftrow{padding:10px 12px;border-top:0!important;border-radius:14px;background:rgba(201,161,93,.1)}.chip[disabled]{opacity:.6;cursor:default}
 .wsbtn{background:var(--gold-soft,#f3e6cc)!important;font-weight:700}
 .cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
@@ -6939,7 +6940,9 @@ function cvStudentView(){
       <div class="spread"><div><div class="eyebrow">${l.mat ? "📎 Матеріал від викладача" : ""}${l.mat && l.date ? " · " : ""}${l.date ? fmtDate(l.date) : l.mat ? "" : "Заняття"}</div><h3>${esc(l.title)}</h3>${l.note ? `<p class="small muted" style="margin:4px 0 0">${esc(l.note)}</p>` : ""}</div>
         ${l.words.length ? `<div class="row"><span class="small muted">${l.words.length} ${plural(l.words.length,"слово","слова","слів")}</span><button class="btn sm primary" data-act="deckTab" data-arg="cv:${esc(l.id)}">Картки</button><button class="btn sm" data-act="exSrc" data-arg="cv:${esc(l.id)}">Вправа</button></div>` : ""}</div>
       ${cvLinksHtml(l.links)}
-      ${l.words.length ? `<div class="wlist">${wordsOf([l]).map(w => wordRow(w, {bank: stu})).join("")}</div>` : ""}
+      ${l.words.length ? (S.cvOpen?.has(l.id)
+        ? `<button class="btn sm ghost cvfold" data-act="cvFold" data-arg="${esc(l.id)}" aria-expanded="true">▴ Згорнути слова</button><div class="wlist">${wordsOf([l]).map(w => wordRow(w, {bank: stu})).join("")}</div>`
+        : `<button class="btn sm ghost cvfold" data-act="cvFold" data-arg="${esc(l.id)}" aria-expanded="false">▾ Показати слова (${l.words.length})</button>`) : ""}
     </section>`).join("")}`;
 }
 // ---------- «Матеріали від вчителів»: what teachers shared from their «Матеріали» (links, notes, words) — apart from lesson vocabulary
@@ -8787,6 +8790,8 @@ const ACT = {
     try { const body = {...h, deleted: true, deletedAt: Date.now(), deletedBy: S.uid || ""}; delete body.id; await S.db.doc("homework/" + id).set(body); S.hwSel = null; toast("ДЗ видалено. Його можна відновити протягом 30 днів"); render(); }
     catch(e){ toast("Не вдалося видалити: " + (e.message || e)); }
   },
+  // «Лексика з уроків»: each lesson's words stay folded until opened (the lesson list stays short)
+  cvFold(id){ const o = S.cvOpen ||= new Set(); o.has(id) ? o.delete(id) : o.add(id); render(); },
   inAppOff(){ S.inAppOff = true; render(); },
   async hwRestore(id){
     const h = S.hwBin?.[id]; if (!h || !S.isTeacher) return;
