@@ -1901,21 +1901,35 @@ async function flush(){
     await S.db.doc("students/" + S.uid).update(body);
   };
   if (S.store === "remote"){
-    try { await write(); }
+    // a phone that slept or lost the network: refresh the sign-in and try again; until it works the progress waits on the device
+    // and is sent automatically (never switches the student to "this device only")
+    try { await write(); syncOk(); }
     catch(e){
-      if (e && e.code === "not_found"){ try { await S.db.doc("students/" + S.uid).set(clone(S.me)); } catch(e2){ goLocal(); } }
-      else if (e && e.code === "unavailable"){ await new Promise(r => setTimeout(r, 800 + Math.random() * 800)); try { await write(); } catch(e2){ goLocal(); } }
-      else goLocal();
+      try {
+        if (e && e.code === "not_found") await S.db.doc("students/" + S.uid).set(clone(S.me));
+        else { try { await window.ASIANISH_SB?.auth.refreshSession(); } catch(_){} await new Promise(r => setTimeout(r, 600)); await write(); }
+        syncOk();
+      } catch(e2){ syncLater(e2); }
     }
   }
   if (S.store === "local") lsSet(localKey(), clone(S.me));
   saving = false;
   if (again){ again = false; flush(); }
 }
+const pendKey = () => "asianish.pending." + (S.uid || "x");
+function syncOk(){ try { localStorage.removeItem(pendKey()); } catch(_){} if (S.syncLag){ S.syncLag = false; clearTimeout(S.syncT); render(); } }
+function syncLater(e){
+  try { localStorage.setItem(pendKey(), JSON.stringify({me: clone(S.me), lang: LANG_CUR, alt: S.myAlt || "", at: Date.now()})); } catch(_){}
+  if (!S.syncLag){ S.syncLag = true; render(); }
+  console.warn("[asianish] sync:", e?.message || e?.code || e);
+  clearTimeout(S.syncT); S.syncT = setTimeout(() => { if (S.syncLag && S.me) flush(); }, 20000);
+}
+window.addEventListener("online", () => { if (S.syncLag && S.me) flush(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.syncLag && S.me) setTimeout(flush, 800); });
 function goLocal(){
   if (S.store === "local") return;
   S.store = "local"; lsSet(localKey(), clone(S.me));
-  toast("Немає дозволу на запис — прогрес зберігається на цьому пристрої");
+  toast("Не вдалося зберегти прогрес на сервері — він тимчасово збережений на цьому пристрої");
   render();
 }
 
@@ -2140,7 +2154,18 @@ function syncMe(){
   if (S.myAlt && S.uid && S.stuRaw?.[S.uid] && !S.students[meId()]){ S.myAlt = ""; altRemember(""); S.me = null; S.store = null; S.cards = null; S.ex = null; S.level = null; }
   const remote = S.uid ? S.students[meId()] : null;
   if (remote){
-    if (!S.me || S.store !== "remote"){ S.me = clone(remote); S.store = "remote"; return; }
+    if (!S.me || S.store !== "remote"){
+      S.me = clone(remote); S.store = "remote";
+      // progress that did not reach the server last time (a lost connection, or the old "this device only" mode): send it now
+      let p = null; try { p = JSON.parse(localStorage.getItem(pendKey()) || "null"); } catch(_){}
+      if (!p && !S.myAlt){ const loc = lsGet(localKey()); if (loc && loc.name) p = {me: loc, alt: ""}; }
+      if (p?.me && (p.alt || "") === (S.myAlt || "") && (p.me.rev || 0) > (remote.rev || 0) && (p.me.updatedAt || 0) > (remote.updatedAt || 0)){
+        S.me = {...clone(remote), ...p.me, classId: remote.classId, assignAt: remote.assignAt, level: remote.level || p.me.level, lvo: remote.lvo, lvoAt: remote.lvoAt};
+        setTimeout(() => { saveMe(); toast("Прогрес з цього пристрою синхронізовано ✓"); }, 1500);
+      }
+      try { localStorage.removeItem(localKey()); } catch(_){}
+      return;
+    }
     if ((remote.rev || 0) > (S.me.rev || 0) && !saving) S.me = clone(remote);
     if (remote.assignAt && remote.assignAt > (S.me.assignAt || 0)){ const was = S.me.classId; S.me.classId = remote.classId; S.me.assignAt = remote.assignAt;
       // the administrator has just placed a waiting student into a group: reload so the lessons of the group load
@@ -3953,7 +3978,8 @@ function studentView(){
   if (isWaiting()) return waitView();
   const c = classOf(S.me);
   const storeNote = S.store === "test" ? `<div class="note info" style="border:1px solid var(--gold)"><span>🧪</span><span><b>Режим студента (тест).</b> Ви бачите кабінет так, як його бачить студент ${S.classes[S.testAs.classId]?.kind === "individual" ? "" : "групи "}«${esc(S.classes[S.testAs.classId]?.name || "")}». Усе працює, але нічого не зберігається і не потрапляє в рейтинг. <button class="link" data-act="exitTest">Вийти</button></span></div>`
-    : S.store === "local" ? `<div class="note"><span>📱</span><span><b>Прогрес зберігається лише на цьому пристрої</b> і не потрапляє в рейтинг. Попросіть викладачку надати вам доступ до платформи з роллю <b>Contributor</b>, і після оновлення сторінки профіль синхронізується.</span></div>` : "";
+    : S.syncLag ? `<div class="note"><span>🔄</span><span><b>Немає зв'язку з сервером.</b> Прогрес збережений на цьому пристрої й надішлеться автоматично, щойно з'явиться інтернет. Можна навчатися далі.</span></div>`
+    : S.store === "local" ? `<div class="note"><span>📱</span><span><b>Прогрес поки збережений лише на цьому пристрої.</b> Оновіть сторінку з інтернетом — він синхронізується з вашим профілем. Якщо повідомлення не зникає, напишіть адміністратору школи.</span></div>` : "";
   let inner;
   if (S.mode === "hangul" && LANG_CUR !== "ko") S.mode = "vocab";
   if ((S.mode === "kana" || S.mode === "kanji") && LANG_CUR !== "ja") S.mode = "vocab";
