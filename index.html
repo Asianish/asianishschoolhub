@@ -2200,6 +2200,15 @@ async function autoLinkTeachers(){
       const {id: _, ...body} = t; await S.db.doc("teachers/" + t.id).set({...body, uid}); await window.ASIANISH_ROLE(uid, "teacher"); toast("Права викладача надано: " + t.name);
     } catch(e){}
   }
+  // a teacher card already linked to an account but without teacher rights (the grant failed or was lost): grant them again
+  try {
+    const sb = window.ASIANISH_SB, linked = Object.values(S.teachers || {}).filter(t => t && t.uid && !t.deleted);
+    if (sb && linked.length){
+      const {data} = await sb.from("roles").select("user_id,role").in("user_id", linked.map(t => t.uid));
+      const has = new Set((data || []).map(r => r.user_id));
+      for (const t of linked) if (!has.has(t.uid)){ try { await window.ASIANISH_ROLE(t.uid, "teacher"); toast("Права викладача відновлено: " + t.name); } catch(e){} }
+    }
+  } catch(e){}
 }
 function onData(){
   for (const t of Object.values(S.teachers || {})) if (t && t.uid && S.students[t.uid]) delete S.students[t.uid];
@@ -6687,7 +6696,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-08-v3";
+const BUILD = "2026-12-08-v4";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
