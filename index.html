@@ -1070,7 +1070,12 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
     c.ch = sb.channel("tbl-" + t).on("postgres_changes", {event: "*", schema: "public", table: t}, async p => {
       try {
         if (p.eventType === "DELETE"){ const id = p.old?.id; if (id != null) c.rows.delete(id); }
-        else { const id = p.new?.id; if (id == null) return; const row = await fetchRow(t, id); if (row) c.rows.set(row.id, row.data); else c.rows.delete(id); }
+        else {
+          // the change already carries the row: use it, and read the database only if the payload came without data (too large)
+          const id = p.new?.id; if (id == null) return;
+          if (p.new.data && typeof p.new.data === "object" && !(p.errors && p.errors.length)) c.rows.set(id, p.new.data);
+          else { const row = await fetchRow(t, id); if (row) c.rows.set(row.id, row.data); else c.rows.delete(id); }
+        }
         if (c.ready) emit(c);
       } catch(e){}
     }).subscribe();
@@ -1796,7 +1801,8 @@ function wLangOf(w){
 }
 function bankWords(){ if (!S.me) return []; return [...(S.me.bank || []).map(wordById).filter(Boolean), ...bankOwn()].filter(w => { const l = wLangOf(w); return !l || l === LANG_CUR; }); }
 const inBank = id => !!S.me && ((S.me.bank || []).includes(id) || isOwn(id));
-const dispName = st => (st.useAlias && st.alias ? st.alias : st.name) || "Студент";
+// teachers and the administrator always see the real name (with the nickname in brackets); students see the nickname the student chose
+const dispName = st => (S.isTeacher && !S.testAs && st.name ? st.name + (st.useAlias && st.alias && st.alias !== st.name ? ` (${st.alias})` : "") : (st.useAlias && st.alias ? st.alias : st.name)) || "Студент";
 const masteredAll = st => Object.entries(st.words || {}).filter(([id, w]) => w.s >= MASTER && !isOwn(id)).length;
 function streak(st){ const log = st.log || {}, fz = new Set(st.frz || []); let d = today(); if (!log[d]?.a) d = addDays(d, -1); let n = 0; while (log[d]?.a || fz.has(d)){ if (log[d]?.a) n++; d = addDays(d, -1); } return n; }
 function statsOf(st, lessons){
@@ -1871,8 +1877,15 @@ function dailyCheck(me){
 }
 function addWrong(me, wid){ me.wrong = me.wrong || []; if (!me.wrong.includes(wid)) me.wrong.push(wid); if (me.wrong.length > 300) me.wrong.shift(); }
 let saveTimer = null, saving = false, again = false;
-function saveMe(){ if (!S.me) return; checkAch(); if (S.store === "test") return; S.me.rev = (S.me.rev || 0) + 1; S.me.updatedAt = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500); }
+// the profile is written at most once every SAVE_GAP ms while a student clicks through cards (each write of a big profile costs database disk work);
+// anything pending is written at once when the tab is hidden, closed or switched
+const SAVE_GAP = 6000; let lastFlushAt = 0;
+function saveMe(){ if (!S.me) return; checkAch(); if (S.store === "test") return; S.me.rev = (S.me.rev || 0) + 1; S.me.updatedAt = Date.now(); if (saveTimer) return; saveTimer = setTimeout(() => { saveTimer = 0; flush(); }, Math.max(800, SAVE_GAP - (Date.now() - lastFlushAt))); }
+const flushNow = () => { if (saveTimer){ clearTimeout(saveTimer); saveTimer = 0; flush(); } };
+document.addEventListener("visibilitychange", () => { if (document.hidden) flushNow(); });
+window.addEventListener("pagehide", flushNow);
 async function flush(){
+  lastFlushAt = Date.now();
   if (saving){ again = true; return; }
   if (!S.me || (S.uid && S.stuGone?.has(S.uid))) return;
   saving = true;
@@ -2148,7 +2161,7 @@ function syncMe(){
   if (S.isTeacher) return;
   // the teacher deleted this profile: forget it here too, so an open tab can't bring it back
   if (S.uid && S.stuGone?.has(S.uid)){
-    if (S.me){ clearTimeout(saveTimer); S.me = null; S.store = null; try { localStorage.removeItem(localKey()); } catch(e){} S.view = {tab: "dash"}; S.ex = null; S.gram = null; S.gdrill = null; S.modal = null; setTimeout(() => { render(); toast("Ваш профіль видалено викладачем. Якщо це помилка, зареєструйтеся знову з кодом групи"); }, 50); }
+    if (S.me){ clearTimeout(saveTimer); saveTimer = 0; S.me = null; S.store = null; try { localStorage.removeItem(localKey()); } catch(e){} S.view = {tab: "dash"}; S.ex = null; S.gram = null; S.gdrill = null; S.modal = null; setTimeout(() => { render(); toast("Ваш профіль видалено викладачем. Якщо це помилка, зареєструйтеся знову з кодом групи"); }, 50); }
     return;
   }
   if (S.myAlt == null) S.myAlt = altSaved();
@@ -4291,7 +4304,7 @@ async function switchMyLang(alt){
   alt = alt === "-" ? "" : String(alt || "");
   if (alt === (S.myAlt || "") || !S.uid) return;
   if (alt && !myLangs().some(x => x.alt === alt)) return;
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = 0;
   if (S.me && S.store === "remote"){ try { await flush(); } catch(e){} while (saving) await new Promise(r => setTimeout(r, 80)); }
   S.myAlt = alt; altRemember(alt);
   S.me = null; S.store = null; syncMe(); langReset(); S.gram = null; S.gdrill = null; S.view = {tab: "dash"}; S.achInit = false;
@@ -6674,7 +6687,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-08-v1";
+const BUILD = "2026-12-08-v3";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -9040,7 +9053,7 @@ const FORM = {
     if (!c) return fail("Такого коду немає. Перевірте літери (код пишеться латиницею) або запитайте викладача ще раз.");
     const known = S.classes[c.id]; if (known && clsLang(known) !== L) return fail(`Це код групи з ${LGEN(clsLang(known))}, а не з ${LGEN(L)}. Оберіть правильну мову.`);
     if (myLangs().some(x => x.L === L)) return fail("Ця мова вже є у вашому профілі. Щоб змінити групу, перейдіть на неї й змініть групу в профілі.");
-    clearTimeout(saveTimer); try { await flush(); } catch(e){} while (saving) await new Promise(r => setTimeout(r, 80));
+    clearTimeout(saveTimer); saveTimer = 0; try { await flush(); } catch(e){} while (saving) await new Promise(r => setTimeout(r, 80));
     try {
       const ref = S.db.doc("students/" + S.uid), r = await ref.get(); if (!r.exists) return fail("Не вдалося знайти ваш профіль. Оновіть сторінку.");
       const d = r.data(), now = Date.now();
