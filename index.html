@@ -6674,7 +6674,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-06-v1";
+const BUILD = "2026-12-08-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -8789,7 +8789,7 @@ const ACT = {
   hwToggle(id){ S.hwOpen = S.hwOpen === id ? null : id; render(); },
   hwGram(id){ S.mode = "grammar"; openGram(id); },
   hwNew(cid){ phReset("h|new"); const tid = cid ? S.classes[cid]?.teacherId : staffTid(); S.view = {name: "hw", tid: S.role === "admin" ? tid || S.view.tid : undefined}; S.hwSel = null;
-    S.hwEdit = {id: null, title: "", classIds: cid ? [cid] : [], sids: [], date: today(), due: addDays(today(), 7), text: "", pages: "", links: [], lessonId: "", gramId: "", tasks: [], addKind: "text", answer: "text", hidden: false}; render(); window.scrollTo(0, 0); },
+    S.hwNewId = null; S.hwEdit = {id: null, title: "", classIds: cid ? [cid] : [], sids: [], date: today(), due: addDays(today(), 7), text: "", pages: "", links: [], lessonId: "", gramId: "", tasks: [], addKind: "text", answer: "text", hidden: false}; render(); window.scrollTo(0, 0); },
   hwOpenT(id){ const h = S.hw?.[id]; if (!h) return; if (S.view.name !== "hw") S.view = {name: "hw", tid: S.role === "admin" ? (h.teacherId || S.view.tid) : undefined}; S.hwSel = id; S.hwEdit = null; S.hwFbEdit = null; render(); window.scrollTo(0, 0); },
   hwBack(){ if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwSel = null; S.hwEdit = null; S.hwFbEdit = null; render(); },
   hwEditT(id){ const h = S.hw?.[id]; if (!h) return; phReset("h|" + id); S.hwEdit = {...h, classIds: [...(h.classIds || [])], sids: [...(h.sids || [])], links: [...(h.links || [])], tasks: hwTasks(h).map(t => ({...t})), lessonId: "", gramId: "", addKind: "text"}; render(); window.scrollTo(0, 0); },
@@ -9080,16 +9080,21 @@ document.addEventListener("keydown", e => {
 });
 Object.assign(FORM, {
   async hwSave(f){
+    // one press = one homework: a second press while saving (or a repeat after a slow save) updates the same homework, never creates a copy
+    if (S.hwSaving) return;
+    S.hwSaving = true; try { await FORM.hwSaveGo(f); } finally { S.hwSaving = false; }
+  },
+  async hwSaveGo(f){
     const e = hwRead(f); if (!e.title){ toast("Вкажіть назву"); return; }
     if (!e.classIds.length && !e.sids.length){ toast("Оберіть, кому задати ДЗ"); return; }
     if (e.due && e.due < e.date){ toast("Термін здачі раніше за дату завдання"); return; }
-    const id = e.id || rid("hw-"), old = S.hw?.[id], pk = hwPhKey(e);
+    const id = e.id || (S.hwNewId ||= rid("hw-")), old = S.hw?.[id], pk = hwPhKey(e);
     let ph = {photos: old?.photos || [], added: []};
     if (phApi()){ const btn = f.querySelector("button[type=submit]"); if (btn){ btn.disabled = true; if (phPend(pk).length) btn.textContent = "Завантажую…"; } if (fPend(pk).length) btn && (btn.textContent = "Завантажую…"); ph = await phCommit(pk, `${id}/task/t`); if (ph){ const fr = await fCommit(pk, `${id}/task/t`, old?.files || e.files || []); if (!fr){ if (ph.added.length) phApi().rm(ph.added).catch(() => {}); ph = null; } else { ph.files = fr.files; ph.added = [...ph.added, ...fr.added]; } } if (btn){ btn.disabled = false; btn.textContent = e.id ? "Зберегти" : "Задати ДЗ"; } if (!ph) return; }
     const tid = staffTid() || S.classes[e.classIds[0]]?.teacherId || S.classes[S.students[e.sids[0]]?.classId]?.teacherId || "";
     const body = {title: e.title, classIds: e.classIds, sids: e.sids, date: e.date, due: e.due, text: e.text, pages: e.pages, links: e.links, lessonId: "", gramId: "", tasks: (e.tasks || []).map(t => ({id: String(t.id), k: t.k, ...(t.src ? {src: String(t.src)} : {}), ...(t.type ? {type: String(t.type)} : {}), ...(t.g ? {g: String(t.g)} : {})})), answer: e.answer, hidden: e.hidden, photos: ph.photos, files: ph.files || (old?.files || []).filter(f => !phDrop(pk).has(f.p)), ...(old?.filesGone && !(ph.files || []).length ? {filesGone: true} : {}),
       teacherId: old?.teacherId || tid, createdBy: old?.createdBy || S.uid || "", createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()};
-    if (await dbSet("homework/" + id, body, e.id ? "Збережено" : "ДЗ задано")){ S.hw = {...(S.hw || {}), [id]: {...body, id}}; phDone(pk); S.hwEdit = null; S.hwSel = id; render(); window.scrollTo(0, 0); }
+    if (await dbSet("homework/" + id, body, e.id ? "Збережено" : "ДЗ задано")){ S.hw = {...(S.hw || {}), [id]: {...body, id}}; phDone(pk); S.hwEdit = null; S.hwNewId = null; S.hwSel = id; render(); window.scrollTo(0, 0); }
     else if (ph.added.length) phApi().rm(ph.added).catch(() => {});
   },
   async hwSubmit(f){
