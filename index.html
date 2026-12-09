@@ -1779,6 +1779,8 @@ function exList(w){
 function wordsOf(lessons){ const out = []; for (const l of lessons) for (const w of (l.words || [])) if (w && w.id && w.h) out.push({...w, lid: l.id, lt: l.title, hsk: l.hsk}); return out; }
 const allWords = () => wordsOf(lessonsSorted());
 // "Лексика з уроків": words a teacher adds after a class session, visible only to that group / student
+// the language of a «Лексика з уроків» entry = the language of its group (Chinese pinyin must never become Japanese romaji, and back)
+const cvLangOf = d => { const c = S.classes?.[d?.classId]; return c ? lvLang(c.course) : ""; };
 const cvOf = classId => classId ? Object.values(S.cvocab).filter(d => d.classId === classId).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.updatedAt || 0) - (a.updatedAt || 0)) : [];
 // words of a shared material are lesson vocabulary (cards and exercises); its link and note go to «Матеріали від вчителів»
 const cvSplit = cv => ({cvL: cv.filter(l => !l.mat || l.words.length).map(l => l.mat ? {...l, links: []} : l), tm: cv.filter(l => l.mat && l.links.length)});
@@ -2077,7 +2079,7 @@ function koProt(){
   try {
     for (const l of Object.values(S.lessons || {})) if (l && lvLang(l.hsk) === LANG_CUR) walk(l.words, 0);
     for (const g of Object.values(S.grammar || {})) if (g && lvLang(g.hsk) === LANG_CUR) walk(g, 0);
-    for (const c of Object.values(S.cvocab || {})) walk(c && c.words, 0);
+    for (const c of Object.values(S.cvocab || {})) if (cvLangOf(c) === LANG_CUR) walk(c && c.words, 0);
     walk(S.me?.bankOwn, 0);
     walk(LANG_CUR === "ko" ? TEXTS_KO : TEXTS_JA, 0);
   } catch(_){}
@@ -5822,11 +5824,11 @@ function furiSync(){ const on = furiOn(); document.body.classList.toggle("furiof
 // ---- Japanese exercises: furigana above kanji and romaji under every word / sentence (both can be switched off)
 let JAR = null, JARK = "";
 function jaRomaMaps(){
-  const key = Object.keys(S.lessons || {}).length + ":" + Object.keys(S.grammar || {}).length + ":" + Object.keys(S.cvocab || {}).length;
+  const key = Object.keys(S.lessons || {}).length + ":" + Object.keys(S.grammar || {}).length + ":" + Object.keys(S.cvocab || {}).length + ":" + Object.keys(S.classes || {}).length;
   if (JAR && JARK === key) return JAR; JARK = key;
   const W = new Map(), SF = new Map(), T = new Map(); // T: piece of a sentence → how it is read (for sentences we have never seen whole)
   const tok = f => { for (const c of String(f).split(/\s+/)) { const pl = furiPlain(c).replace(/[。、？！?!.,「」『』]/g, ""), rd = c.replace(/([\u3400-\u9fff々〆ヶ]+)\[([^\]]+)\]/g, "$2").replace(/[。、？！?!.,「」『』]/g, ""); if (pl && rd && !JA_KANJI.test(rd) && !T.has(pl)) T.set(pl, rd); } };
-  const words = [...wordsOf(Object.values(S.lessons || {}).filter(l => lvLang(l.hsk) === "ja")), ...wordsOf(Object.values(S.cvocab || {}))];
+  const words = [...wordsOf(Object.values(S.lessons || {}).filter(l => lvLang(l.hsk) === "ja")), ...wordsOf(Object.values(S.cvocab || {}).filter(d => cvLangOf(d) === "ja"))];
   for (const w of words){ const h = String(w.h || "").trim(), k = String(w.k || "").trim(); const r = String(w.p || "").trim() || (k ? knRomaji(k) : (!JA_KANJI.test(h) ? knRomaji(h) : ""));
     if (!r) continue; if (h && !W.has(h)) W.set(h, r); if (k && !W.has(k)) W.set(k, r);
     if (h && !T.has(h) && (k || !JA_KANJI.test(h))) T.set(h, k || h);
@@ -6696,7 +6698,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-09-v1";
+const BUILD = "2026-12-09-v2";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7416,10 +7418,10 @@ const tonelessPy = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
 const coreH = h => String(h || "").replace(/（.*?）|\(.*?\)/g, "");
 let SEGD = null, SEGK = "";
 function segDict(){
-  const key = Object.keys(S.lessons).length + ":" + Object.keys(S.cvocab).length;
+  const key = Object.keys(S.lessons).length + ":" + Object.keys(S.cvocab).length + ":" + LANG_CUR;
   if (SEGD && SEGK === key) return SEGD;
   SEGD = new Set(); SEGK = key;
-  for (const w of [...allWords(), ...wordsOf(Object.values(S.cvocab).map(cvLesson))]){ const h = coreH(w.h); if (h.length > 1 && h.length <= 6) SEGD.add(h); }
+  for (const w of [...allWords(), ...wordsOf(Object.values(S.cvocab).filter(d => cvLangOf(d) === LANG_CUR).map(cvLesson))]){ const h = coreH(w.h); if (h.length > 1 && h.length <= 6) SEGD.add(h); }
   return SEGD;
 }
 const PUNCT = /[\s，。！？、,.!?；;：:“”"'（）()…—\-《》·]/;
