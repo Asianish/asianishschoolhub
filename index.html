@@ -6696,7 +6696,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-08-v4";
+const BUILD = "2026-12-09-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -8044,10 +8044,12 @@ const PY_EXTRA = {"中国":"Zhōngguó","中文":"Zhōngwén","北京":"Běijīn
 const PY_LEVELS = new Set(HSK);
 let PYD = null, PYK = "";
 function pyDict(){
-  const key = Object.keys(S.lessons).length;
+  // only Chinese words: Japanese words share the same characters but carry romaji (形 → katachi), which must never show as pinyin
+  const key = Object.keys(S.lessons).length + ":" + Object.keys(S.cvocab || {}).length;
   if (PYD && PYK === key) return PYD;
   PYD = new Map(); PYK = key;
-  for (const l of Object.values(S.lessons)) for (const w of l.words || []){
+  const zhCv = Object.values(S.cvocab || {}).filter(d => PY_LEVELS.has(S.classes?.[d.classId]?.course));
+  for (const l of [...Object.values(S.lessons).filter(l => PY_LEVELS.has(l.hsk)), ...zhCv]) for (const w of l.words || []){
     const p = String(w.p || "").replace(/\s*[(（].*$/, "").trim(); if (!p) continue;
     for (const h of String(w.h || "").split(/[／/、，,（）()\s]+/)) if (/^[㐀-鿿]+$/.test(h) && (!PYD.has(h) || (!toneOf(PYD.get(h)) && toneOf(p)))) PYD.set(h, p);
   }
