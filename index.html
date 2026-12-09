@@ -1886,6 +1886,27 @@ function saveMe(){ if (!S.me) return; checkAch(); if (S.store === "test") return
 const flushNow = () => { if (saveTimer){ clearTimeout(saveTimer); saveTimer = 0; flush(); } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushNow(); });
 window.addEventListener("pagehide", flushNow);
+// Two devices (or an old tab left open) must never overwrite each other's progress: when the profile changed elsewhere
+// since this device last saw it, both copies are merged (more answers, more points, every studied word and day) before writing.
+const MERGE_MAX = ["points", "cor", "exOk", "exTotal", "exDone", "perfectN", "bestStreak", "nSeen", "bankLearned"];
+function mergeProf(a, b){
+  if (!b || typeof b !== "object") return a; if (!a || typeof a !== "object") return b;
+  const o = {...b, ...a};
+  for (const k of MERGE_MAX) if (typeof a[k] === "number" || typeof b[k] === "number") o[k] = Math.max(Number(a[k]) || 0, Number(b[k]) || 0);
+  const W = {...(b.words || {})};
+  for (const [id, x] of Object.entries(a.words || {})){ const y = W[id]; const na = (x?.ok || 0) + (x?.bad || 0), nb = (y?.ok || 0) + (y?.bad || 0);
+    W[id] = !y ? x : na > nb ? x : na < nb ? y : String(x?.last || "") >= String(y?.last || "") ? x : y; }
+  o.words = W;
+  const L = {...(b.log || {})};
+  for (const [d, e] of Object.entries(a.log || {})){ const f = {...(L[d] || {})}; for (const [k, v] of Object.entries(e || {})) f[k] = typeof v === "number" ? Math.max(v, Number(f[k]) || 0) : v; L[d] = f; }
+  o.log = L;
+  if (a.dk && b.dk){ o.dk = a.dk.d === b.dk.d ? {d: a.dk.d, k: [...new Set([...(b.dk.k || []), ...(a.dk.k || [])])]} : (String(a.dk.d) > String(b.dk.d) ? a.dk : b.dk); }
+  for (const k of ["wrong", "bank", "bankAdded"]) if (Array.isArray(a[k]) || Array.isArray(b[k])){
+    const seen = new Set(), out = []; for (const x of [...(b[k] || []), ...(a[k] || [])]){ const key = typeof x === "object" ? JSON.stringify(x) : String(x); if (!seen.has(key)){ seen.add(key); out.push(x); } } o[k] = out; }
+  for (const k of ["ach", "gram", "texts", "gdrill", "xm", "sk", "skm", "hg", "flags", "bankOwn"]) if (a[k] && b[k] && typeof a[k] === "object" && typeof b[k] === "object" && !Array.isArray(a[k])) o[k] = {...b[k], ...a[k]};
+  o.rev = Math.max(Number(a.rev) || 0, Number(b.rev) || 0) + 1; o.updatedAt = Date.now();
+  return o;
+}
 async function flush(){
   lastFlushAt = Date.now();
   if (saving){ again = true; return; }
@@ -1901,8 +1922,10 @@ async function flush(){
         const b = stuStrip(body);
         if ((b.assignAt || 0) <= (known?.assignAt || 0)){ delete b.classId; delete b.assignAt; }
         delete b.lvo; delete b.lvoAt;
-        d.alt = {...d.alt, [altL]: {...cur, ...b}}; d.name = body.name || d.name; d.alias = body.alias || ""; d.useAlias = !!body.useAlias;
-        await ref.set(d);
+        const mine = cur.updatedAt !== body.updatedAt && ((cur.updatedAt || 0) > (S.baseAt || 0) || (cur.rev || 0) !== (S.baseRev ?? cur.rev)) ? mergeProf(b, cur) : {...cur, ...b};
+        if (mine !== b && mine.rev && mine.rev !== b.rev){ const keep = {classId: S.me.classId, assignAt: S.me.assignAt}; S.me = {...S.me, ...clone(mine), ...keep}; }
+        d.alt = {...d.alt, [altL]: {...cur, ...mine}}; d.name = body.name || d.name; d.alias = body.alias || ""; d.useAlias = !!body.useAlias;
+        await ref.set(d); S.baseAt = d.alt[altL].updatedAt || Date.now(); S.baseRev = d.alt[altL].rev || 0;
       }
     } catch(e){ toast("Не вдалося зберегти прогрес — перевірте інтернет"); }
     saving = false; if (again){ again = false; flush(); } return;
@@ -1912,9 +1935,17 @@ async function flush(){
   // Only a change the student made (joining by code) — newer assignAt — is written; otherwise the fresh value on the server is kept.
   const known = S.uid ? S.students[S.uid] : null, write = async () => {
     if (!known){ await S.db.doc("students/" + S.uid).set(body); return; }
-    if ((body.assignAt || 0) <= (known.assignAt || 0)){ delete body.classId; delete body.assignAt; }
-    delete body.lvo; delete body.lvoAt;
-    await S.db.doc("students/" + S.uid).update(body);
+    let out = body;
+    try {
+      const r = await S.db.doc("students/" + S.uid).get(), cur = r.exists ? r.data() : null;
+      if (cur && !cur.deleted && cur.updatedAt !== body.updatedAt && ((cur.updatedAt || 0) > (S.baseAt || 0) || (cur.rev || 0) !== (S.baseRev ?? cur.rev))){
+        out = mergeProf(body, cur); const keep = {classId: S.me.classId, assignAt: S.me.assignAt, lvo: S.me.lvo, lvoAt: S.me.lvoAt};
+        S.me = {...clone(out), ...keep}; out = {...out};
+      }
+    } catch(_){}
+    if ((out.assignAt || 0) <= (known.assignAt || 0)){ delete out.classId; delete out.assignAt; }
+    delete out.lvo; delete out.lvoAt; delete out.alt;
+    await S.db.doc("students/" + S.uid).update(out); S.baseAt = out.updatedAt || Date.now(); S.baseRev = out.rev || 0;
   };
   if (S.store === "remote"){
     // a phone that slept or lost the network: refresh the sign-in and try again; until it works the progress waits on the device
@@ -2172,7 +2203,7 @@ function syncMe(){
   const remote = S.uid ? S.students[meId()] : null;
   if (remote){
     if (!S.me || S.store !== "remote"){
-      S.me = clone(remote); S.store = "remote";
+      S.me = clone(remote); S.store = "remote"; S.baseAt = remote.updatedAt || 0; S.baseRev = remote.rev || 0;
       // progress that did not reach the server last time (a lost connection, or the old "this device only" mode): send it now
       let p = null; try { p = JSON.parse(localStorage.getItem(pendKey()) || "null"); } catch(_){}
       if (!p && !S.myAlt){ const loc = lsGet(localKey()); if (loc && loc.name) p = {me: loc, alt: ""}; }
@@ -2183,7 +2214,7 @@ function syncMe(){
       try { localStorage.removeItem(localKey()); } catch(_){}
       return;
     }
-    if ((remote.rev || 0) > (S.me.rev || 0) && !saving) S.me = clone(remote);
+    if ((remote.rev || 0) > (S.me.rev || 0) && !saving){ S.me = saveTimer ? mergeProf(S.me, remote) : clone(remote); S.baseAt = Math.max(S.baseAt || 0, remote.updatedAt || 0); S.baseRev = remote.rev || 0; }
     if (remote.assignAt && remote.assignAt > (S.me.assignAt || 0)){ const was = S.me.classId; S.me.classId = remote.classId; S.me.assignAt = remote.assignAt;
       // the administrator has just placed a waiting student into a group: reload so the lessons of the group load
       if (!was && remote.classId && !S.lessonsLoadedFor){ S.lessonsLoadedFor = 1; setTimeout(() => location.reload(), 400); } }
@@ -6702,7 +6733,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-09-v5";
+const BUILD = "2026-12-09-v6";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
