@@ -2039,7 +2039,8 @@ function langNow(){
   if (S.testAs) return clsLang(S.classes[S.testAs.classId]);
   return S.me ? stLang(S.me) : (S.regLang || "zh");
 }
-const curSpace = () => S.phase !== "ready" ? "" : adminSpaces() ? S.space : langNow();
+// before a student has a profile (registration) the header stays neutral: no «Chinese», the language comes from the code
+const curSpace = () => S.phase !== "ready" ? "" : adminSpaces() ? S.space : (!S.me && !staffUI()) ? "" : langNow();
 function setLangCur(l){
   l = LVSETS[l] ? l : "zh"; if (l === LANG_CUR) return;
   LANG_CUR = l; HSK.length = 0; HSK.push(...LVSETS[l]); leaguesFill();
@@ -3975,7 +3976,7 @@ function registerView(){
       <div class="field"><label for="rg-code">Код групи або учня</label><input class="input" id="rg-code" name="code" autocomplete="off" style="text-transform:uppercase;letter-spacing:.1em" placeholder="Наприклад, VTPT40"><span class="hint">Код дає викладачка. Великі чи малі літери й розкладка не важливі.</span></div>
       <label class="row small" style="gap:8px;align-items:center"><input type="checkbox" name="nocode"> У мене поки немає коду — викладачка додасть мене до групи сама</label>
       <div class="grid2">
-        <div class="field"><label for="rg-level">Мова й рівень</label><select class="input" id="rg-level" name="level"><option value="">Не знаю (китайська)</option>${["zh", "ko", "ja"].map(l => `<optgroup label="${SPACES[l].name}">${LVSETS[l].map(h => `<option value="${h}">${SPACES[l].name.split(" ")[0]} · ${lvName(h)}</option>`).join("")}</optgroup>`).join("")}</select></div>
+        <div class="field"><label for="rg-level">Мова й рівень</label><select class="input" id="rg-level" name="level"><option value="">Не знаю — визначиться за кодом</option>${["zh", "ko", "ja"].map(l => `<optgroup label="${SPACES[l].name}">${LVSETS[l].map(h => `<option value="${h}">${SPACES[l].name.split(" ")[0]} · ${lvName(h)}</option>`).join("")}</optgroup>`).join("")}</select></div>
         <div class="field"><label for="rg-alias">Псевдонім для рейтингу</label><input class="input" id="rg-alias" name="alias" placeholder="необов'язково"></div>
       </div>
       <label class="check"><input type="checkbox" id="rg-use" name="useAlias"> Показувати в рейтингу псевдонім замість імені</label>
@@ -6701,7 +6702,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-09-v4";
+const BUILD = "2026-12-09-v5";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -8104,7 +8105,7 @@ const pyKey = () => LANG_CUR === "ja" ? "asianish.py.ja" : "asianish.py";
 const pyOn = () => { try { const v = localStorage.getItem(pyKey()); return LANG_CUR === "ja" ? v === "1" : v !== "0"; } catch(e){ return LANG_CUR !== "ja"; } };
 const pyWanted = lv => PY_LEVELS.has(lv) && pyOn() && LANG_CUR !== "ja"; // Japanese kanji get kana furigana instead (furiFix)
 // One switch for the whole platform: off hides pinyin in cards, word lists, examples, exercises and grammar (except tasks where pinyin is the question).
-function pySync(){ const on = pyOn(); document.body.classList.toggle("pyoff", !on); const b = document.getElementById("pyall"); if (b && typeof adminSpaces === "function" && adminSpaces() && !S.space){ b.innerHTML = ""; return; } if (b){ b.setAttribute("aria-pressed", String(on)); const en = i18nOn(), zh = LANG_CUR !== "ko" && LANG_CUR !== "ja"; const ic = LANG_CUR === "ko" || LANG_CUR === "ja" ? "Aa" : "拼"; const ja = LANG_CUR === "ja"; const nm = zh ? (en ? "pinyin" : "піньїнь") : ja ? (en ? "romaji" : "ромадзі") : (en ? "romanization" : "транскрипція"); const NM = zh ? (en ? "Pinyin" : "Піньїнь") : ja ? (en ? "Romaji" : "Ромадзі") : (en ? "Romanization" : "Транскрипцію");
+function pySync(){ const on = pyOn(); document.body.classList.toggle("pyoff", !on); const b = document.getElementById("pyall"); if (b && ((typeof adminSpaces === "function" && adminSpaces() && !S.space) || (S.phase === "ready" && !S.me && !staffUI()))){ b.innerHTML = ""; return; } if (b){ b.setAttribute("aria-pressed", String(on)); const en = i18nOn(), zh = LANG_CUR !== "ko" && LANG_CUR !== "ja"; const ic = LANG_CUR === "ko" || LANG_CUR === "ja" ? "Aa" : "拼"; const ja = LANG_CUR === "ja"; const nm = zh ? (en ? "pinyin" : "піньїнь") : ja ? (en ? "romaji" : "ромадзі") : (en ? "romanization" : "транскрипція"); const NM = zh ? (en ? "Pinyin" : "Піньїнь") : ja ? (en ? "Romaji" : "Ромадзі") : (en ? "Romanization" : "Транскрипцію");
   b.title = en ? (on ? NM + " shown — click to hide everywhere" : NM + " hidden — click to show") : (on ? NM + " показано — натисніть, щоб приховати всюди" : NM + " приховано — натисніть, щоб показати");
   b.innerHTML = `<span class="tgi">${ic}</span><span class="small">${on ? nm : (en ? "off" : "вимк.")}</span>`; } }
 const pyToggle = lv => PY_LEVELS.has(lv) ? `<button class="chip pytog" data-act="pyToggle" aria-pressed="${pyOn()}">${LANG_CUR === "ko" ? "Aa Транскрипція" : LANG_CUR === "ja" ? "Aa Ромадзі" : "拼 Піньїнь"}: ${pyOn() ? "увімк." : "вимк."}</button>` : "";
