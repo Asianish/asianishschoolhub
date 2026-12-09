@@ -6698,7 +6698,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-09-v2";
+const BUILD = "2026-12-09-v3";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -9144,7 +9144,7 @@ Object.assign(FORM, {
     if (how === "ok" && !String(fd.get("text") || "").trim() && !String(fd.get("mark") || "").trim() && !phCount(pk) && !vCount(pk) && !(S.rec?.k === pk)
       && !window.confirm("Відгук порожній: без коментаря, фото, голосового й оцінки.\nУчень побачить лише позначку «Перевірено ✓».\n\nНадіслати так?")) return;
     const btns = [...f.querySelectorAll("button[type=submit]")]; btns.forEach(b => b.disabled = true);
-    const r = phApi() ? await phCommit(pk, `${h.id}/${sid}/t`) : {photos: old?.photos || [], voices: old?.voices || [], added: []}; btns.forEach(b => b.disabled = false); if (!r) return;
+    const r = phApi() ? await phCommit(pk, `${h.id}/${baseSid(sid)}/t`) : {photos: old?.photos || [], voices: old?.voices || [], added: []}; btns.forEach(b => b.disabled = false); if (!r) return;
     const body = {hwId: h.id, sid: baseSid(sid), text: String(fd.get("text") || "").trim().slice(0, 1500), mark: String(fd.get("mark") || "").trim().slice(0, 10), photos: r.photos, voices: r.voices, checked: how === "ok", redo: how === "redo", redos: (old?.redos || 0) + (how === "redo" && !old?.redo ? 1 : 0), at: Date.now(), by: S.uid || ""};
     if (await dbSet("hwfb/" + hwKey(h.id, sid), body, how === "ok" ? "Перевірено" : "Повернуто на доопрацювання")){ S.hwfb = {...(S.hwfb || {}), [hwKey(h.id, sid)]: {...body, id: hwKey(h.id, sid)}}; phDone(pk); draftDel("f|" + h.id + "|" + sid); S.hwFbEdit = null; render(); }
     else if (r.added.length) phApi().rm(r.added).catch(() => {});
