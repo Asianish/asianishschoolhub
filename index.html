@@ -2119,6 +2119,8 @@ function koProt(){
 }
 function koProtected(v){
   const s = String(v || "").replace(/\s+/g, " ").trim(); if (s.length < 3) return false;
+  // a language's own name (a teacher's subject, a language label) is never "translated" into another language
+  if (/^(Китайська|Корейська|Японська)( мова)?$/i.test(s)) return true;
   return koProt().some(P => P === s || (s.length >= 6 && P.includes(s)) || (P.includes(" ") && s.includes(P)));
 }
 function koTerms(root){
@@ -2732,7 +2734,7 @@ function roleNote(){
     : "Роль призначила адміністраторка школи. Ви керуєте своїми групами й учнями та можете редагувати спільну бібліотеку уроків і граматики."}</span></div>`;
 }
 const ALL_VIEWS = new Set(["codes", "hw", "hwctl", "materials", "awards", "rank", "settings"]);
-const langPill = l => `<span class="pill soft">${SPACES[l]?.seal || ""} ${esc(SPACES[l]?.name || "")}</span>`;
+const langPill = l => `<span class="pill soft koraw">${SPACES[l]?.seal || ""} ${esc(SPACES[l]?.name || "")}</span>`;
 function allViewWrap(name){
   if (name === "codes") return codesView();
   if (name === "hw"){
@@ -2829,7 +2831,7 @@ function adminHome(){
     const cs = classesOf(t.id), g = cs.filter(c => c.kind !== "individual").length, s = cs.length - g, st = studentsOf(t.id).length;
     return `<button class="ccard" data-act="openTeacher" data-arg="${esc(t.id)}">
       <span class="corner">师</span>
-      <span class="eyebrow">${esc(t.subject || SUBJ(tLang(t)))}</span>
+      <span class="eyebrow koraw">${esc(t.subject || SUBJ(tLang(t)))}</span>
       <h3>${esc(t.name)}</h3>
       <span class="small ${t.uid ? "" : "muted"}">${t.uid ? `Акаунт: ${nameSpan(t.uid, "прив'язано")}` : "Акаунт ще не прив'язано"}</span>
       <div class="meta"><span>${g} ${plural(g,"група","групи","груп")}</span><span>${s} індив.</span><span>${st} ${plural(st,"студент","студенти","студентів")}</span><span>奖 ${tAwardsSummary(t).n}</span></div>
@@ -2878,7 +2880,7 @@ function teacherHome(t){
   return `<div class="stack">
     ${admin ? `<div class="crumb"><button class="link" data-act="home">← Адміністратор</button><span>/</span><span>${esc(t.name)}</span></div>` : ""}
     <section class="hero">
-      <div><div class="eyebrow">Кабінет викладача</div><h1>${esc(t.name)}</h1><p class="sub">${esc(t.subject || SUBJ(tLang(t)))}</p></div>
+      <div><div class="eyebrow">Кабінет викладача</div><h1>${esc(t.name)}</h1><p class="sub koraw">${esc(t.subject || SUBJ(tLang(t)))}</p></div>
       <div class="hero-stats">
         <div class="hs"><b class="num">${groups.length}</b><span>${plural(groups.length,"група","групи","груп")}</span></div>
         <div class="hs"><b class="num">${solos.length}</b><span>індивідуальних</span></div>
@@ -2922,7 +2924,7 @@ function claimView(){
     <h1>Оберіть свій профіль</h1>
     ${roleNote()}
     ${free.length ? `<p class="muted">Адміністраторка створила профілі викладачів. Оберіть свій: після цього ви бачитимете лише свої групи й учнів. Обрати можна лише вільний профіль, а змінити прив'язку пізніше може тільки адміністраторка.</p>
-      <div class="cards">${free.map(t => `<button class="ccard" data-act="claimTeacher" data-arg="${esc(t.id)}"><span class="corner">师</span><span class="eyebrow">${esc(t.subject || SUBJ(tLang(t)))}</span><h3>${esc(t.name)}</h3><span class="small muted">Натисніть, якщо це ви</span></button>`).join("")}</div>`
+      <div class="cards">${free.map(t => `<button class="ccard" data-act="claimTeacher" data-arg="${esc(t.id)}"><span class="corner">师</span><span class="eyebrow koraw">${esc(t.subject || SUBJ(tLang(t)))}</span><h3>${esc(t.name)}</h3><span class="small muted">Натисніть, якщо це ви</span></button>`).join("")}</div>`
       : emptyBox("师", "Вільних профілів немає", "Попросіть адміністраторку школи створити ваш профіль викладача, а потім оновіть сторінку.")}
   </div>`;
 }
@@ -4823,7 +4825,7 @@ function tomTable(m, mine){
   const b = tomBoard(m);
   if (!b.length) return `<p class="small muted">Поки що немає даних за ${monthName(m).toLowerCase()}: потрібні хоча б 2 учні та їхні заняття на платформі.</p>`;
   return `<div class="tablewrap"><table><thead><tr><th>#</th><th>Викладач</th><th class="n">Бали учнів</th><th class="n">Активні учні</th><th class="n">Відгуки</th><th class="n">Матеріали</th><th class="n">Разом</th></tr></thead><tbody>
-    ${b.map((x, i) => `<tr ${x.t.id === mine ? 'class="me"' : ""}><td>${i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</td><td><b>${esc(x.t.name)}</b> <span class="pill soft">${esc(SPACES[tLang(x.t)]?.name || "")}</span><div class="small muted">${x.r.n} ${plural(x.r.n, "учень", "учні", "учнів")}</div></td>
+    ${b.map((x, i) => `<tr ${x.t.id === mine ? 'class="me"' : ""}><td>${i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</td><td><b>${esc(x.t.name)}</b> <span class="pill soft koraw">${esc(SPACES[tLang(x.t)]?.name || "")}</span><div class="small muted">${x.r.n} ${plural(x.r.n, "учень", "учні", "учнів")}</div></td>
       <td class="n">${x.r.pts}</td><td class="n">${x.r.act}</td><td class="n">${x.r.care}</td><td class="n">${x.r.content}</td><td class="n"><b>${x.r.score}</b></td></tr>`).join("")}</tbody></table></div>`;
 }
 const TOM_RULES = `<details class="small muted" style="margin-top:8px"><summary>Як рахуються бали</summary><p style="margin:6px 0 0;max-width:70ch">Усе рахується <b>на одного учня</b>, тому мала група не програє великій. Бали учнів — середня кількість балів, які учні заробили на платформі за місяць. Активні учні — до 100: частка учнів, що займалися щонайменше 6 днів за місяць. Відгуки — до 50: частка учнів із щомісячним коментарем. Матеріали — по 5 за кожен доданий матеріал чи «Лексику з уроку» (до 50). Беруть участь викладачі з 2+ учнями.</p></details>`;
@@ -6733,7 +6735,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-09-v6";
+const BUILD = "2026-12-10-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
