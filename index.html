@@ -1952,9 +1952,9 @@ async function flush(){
   // Only a change the student made (joining by code) — newer assignAt — is written; otherwise the fresh value on the server is kept.
   const known = S.uid ? S.students[S.uid] : null, write = async () => {
     if (!known){ await S.db.doc("students/" + S.uid).set(body); return; }
-    let out = body;
+    let out = body, cur = null;
     try {
-      const r = await S.db.doc("students/" + S.uid).get(), cur = r.exists ? r.data() : null;
+      const r = await S.db.doc("students/" + S.uid).get(); cur = r.exists ? r.data() : null;
       if (cur && !cur.deleted && cur.updatedAt !== body.updatedAt && ((cur.updatedAt || 0) > (S.baseAt || 0) || (cur.rev || 0) !== (S.baseRev ?? cur.rev))){
         out = mergeProf(body, cur); const keep = {classId: S.me.classId, assignAt: S.me.assignAt, lvo: S.me.lvo, lvoAt: S.me.lvoAt};
         S.me = {...clone(out), ...keep}; out = {...out};
@@ -1962,7 +1962,7 @@ async function flush(){
     } catch(_){}
     if ((out.assignAt || 0) <= (known.assignAt || 0)){ delete out.classId; delete out.assignAt; }
     delete out.lvo; delete out.lvoAt; delete out.alt;
-    await S.db.doc("students/" + S.uid).update(out); S.baseAt = out.updatedAt || Date.now(); S.baseRev = out.rev || 0;
+    if (cur && !cur.deleted) await S.db.doc("students/" + S.uid).set({...cur, ...out}); else await S.db.doc("students/" + S.uid).update(out); S.baseAt = out.updatedAt || Date.now(); S.baseRev = out.rev || 0;
   };
   if (S.store === "remote"){
     // a phone that slept or lost the network: refresh the sign-in and try again; until it works the progress waits on the device
@@ -2231,9 +2231,12 @@ function syncMe(){
       // progress that did not reach the server last time (a lost connection, or the old "this device only" mode): send it now
       let p = null; try { p = JSON.parse(localStorage.getItem(pendKey()) || "null"); } catch(_){}
       if (!p && !S.myAlt){ const loc = lsGet(localKey()); if (loc && loc.name) p = {me: loc, alt: ""}; }
-      if (p?.me && (p.alt || "") === (S.myAlt || "") && (p.me.rev || 0) > (remote.rev || 0) && (p.me.updatedAt || 0) > (remote.updatedAt || 0)){
-        S.me = {...clone(remote), ...p.me, classId: remote.classId, assignAt: remote.assignAt, level: remote.level || p.me.level, lvo: remote.lvo, lvoAt: remote.lvoAt};
-        setTimeout(() => { saveMe(); toast("Прогрес з цього пристрою синхронізовано ✓"); }, 1500);
+      if (p?.me && (p.alt || "") === (S.myAlt || "")){
+        const m = mergeProf(stuStrip(p.me), stuStrip(remote)), sig = x => JSON.stringify([x.log || {}, Object.keys(x.words || {}).length, x.points || 0]);
+        if (sig(m) !== sig(remote)){
+          S.me = {...clone(remote), ...m, classId: remote.classId, assignAt: remote.assignAt, level: remote.level || m.level, lvo: remote.lvo, lvoAt: remote.lvoAt, name: remote.name, alias: remote.alias, useAlias: remote.useAlias};
+          setTimeout(() => { saveMe(); toast("Прогрес з цього пристрою синхронізовано ✓"); }, 1500);
+        } else { try { localStorage.removeItem(pendKey()); } catch(_){} }
       }
       try { localStorage.removeItem(localKey()); } catch(_){}
       return;
@@ -2682,7 +2685,7 @@ async function matPush(m){
 }
 function openMatWords(id){
   const m = S.materials[id]; if (!m) return;
-  S.edit = {kind: "mat", id, classId: "", title: m.title || "", date: today(), hsk: m.hsk || HSK[0], order: 0, sub: "", hidden: false,
+  S.edit = {kind: "mat", baseAt: m.updatedAt || 0, id, classId: "", title: m.title || "", date: today(), hsk: m.hsk || HSK[0], order: 0, sub: "", hidden: false,
     words: (m.words || []).map(normWord), bulk: "", busy: "", msg: "", back: {...clone(S.view)}};
   if (!S.edit.words.length) S.edit.words.push(blankWord());
   S.view = {name: "edit", tid: S.view.tid}; render(); window.scrollTo(0, 0);
@@ -3533,7 +3536,7 @@ function classCv(c){
 }
 function openCvEditor(id){
   const d = id ? S.cvocab[id] : null, cls = S.classes[d?.classId || S.view.id]; if (!cls) return;
-  S.edit = {kind: "cv", id: d?.id || null, classId: cls.id, title: d?.title || "Заняття " + fmtDate(today()), date: d?.date || today(), hsk: cls.course || HSK[0], order: 0, sub: "", hidden: false,
+  S.edit = {kind: "cv", baseAt: d?.updatedAt || 0, id: d?.id || null, classId: cls.id, title: d?.title || "Заняття " + fmtDate(today()), date: d?.date || today(), hsk: cls.course || HSK[0], order: 0, sub: "", hidden: false,
     words: d ? (d.words || []).map(normWord) : [], bulk: "", busy: "", msg: "", back: {...clone(S.view), tab: "cvl"}};
   if (!S.edit.words.length) S.edit.words.push(blankWord());
   S.view = {name: "edit", tid: S.view.tid}; render(); window.scrollTo(0, 0);
@@ -3621,7 +3624,7 @@ function openEditor(id){
   const l = id ? S.lessons[id] : null;
   const hsk = l ? l.hsk : (S.view.name === "class" ? (S.classes[S.view.id]?.course || HSK[0]) : HSK[0]);
   const order = l ? l.order : Math.max(0, ...Object.values(S.lessons).filter(x => x.hsk === hsk).map(x => x.order || 0)) + 1;
-  S.edit = {id: l ? l.id : null, title: l ? l.title : "Урок " + order, sub: l?.sub || "", hsk, order, hidden: !!l?.hidden,
+  S.edit = {baseAt: l?.updatedAt || 0, id: l ? l.id : null, title: l ? l.title : "Урок " + order, sub: l?.sub || "", hsk, order, hidden: !!l?.hidden,
     words: l ? (l.words || []).map(normWord) : [], bulk: "", busy: "", msg: "", back: clone(S.view)};
   if (!S.edit.words.length) S.edit.words.push(blankWord());
   S.view = {name: "edit"}; render(); window.scrollTo(0, 0);
@@ -3744,17 +3747,28 @@ function aiErr(err){
   if (c === "invalid_json") return "ШІ відповів у неочікуваному форматі. Натисніть ще раз.";
   return "Не вдалося отримати відповідь. Спробуйте ще раз.";
 }
+// someone else changed the same words while this editor was open: their new words are kept (not overwritten)
+function edMergeOthers(e, words){
+  if (!e.id) return words;
+  const src = e.kind === "mat" ? S.materials?.[e.id] : e.kind === "cv" ? S.cvocab?.[e.id] : S.lessons?.[e.id];
+  if (!src || !(src.updatedAt > (e.baseAt || 0)) || (src.updatedBy && src.updatedBy === S.uid)) return words;
+  const have = new Set(words.map(w => w.id)), haveH = new Set(words.map(w => String(w.h || "").trim())), gone = new Set(e.delIds || []);
+  const add = (src.words || []).filter(w => w && !have.has(w.id) && !gone.has(w.id) && !haveH.has(String(w.h || "").trim()));
+  if (add.length) toast(`Додано ще ${add.length} ${plural(add.length, "слово", "слова", "слів")}, які тим часом зберіг інший викладач`);
+  return add.length ? [...words, ...add] : words;
+}
 async function edSave(){
   const e = S.edit; const tr = s => String(s || "").trim();
   const jaEd = lvLang(e.hsk) === "ja";
   const exOut = x => { const z = tr(x.zh); if (jaEd && /\[/.test(z)) return {zh: furiPlain(z), f: z, py: tr(x.py) || jaSentRomaji(z), uk: tr(x.uk)}; return {zh: z, py: tr(x.py) || (jaEd && z && !JA_KANJI.test(z) ? jaSentRomaji(z) : ""), uk: tr(x.uk)}; };
-  const words = e.words.map(w => { const k = jaEd ? tr(w.k) : ""; return {id: w.id, h: tr(w.h).replace(/^[\\\/|•·\-–—]+|[\\\/|•·,;:\-–—]+$/g, "").trim(), ...(k ? {k} : {}), p: tr(w.p) || (jaEd ? knRomaji(k || (JA_KANJI.test(tr(w.h)) ? "" : tr(w.h))) : ""), uk: tr(w.uk), ex: w.ex.map(exOut).filter(x => x.zh)}; }).filter(w => w.h)
+  let words = e.words.map(w => { const k = jaEd ? tr(w.k) : ""; return {id: w.id, h: tr(w.h).replace(/^[\\\/|•·\-–—]+|[\\\/|•·,;:\-–—]+$/g, "").trim(), ...(k ? {k} : {}), p: tr(w.p) || (jaEd ? knRomaji(k || (JA_KANJI.test(tr(w.h)) ? "" : tr(w.h))) : ""), uk: tr(w.uk), ex: w.ex.map(exOut).filter(x => x.zh)}; }).filter(w => w.h)
     // the same word twice (e.g. a pasted list plus the filled-in copy): keep one, with everything that was filled in
     .reduce((acc, w) => { const o = acc.m.get(w.h); if (!o){ acc.m.set(w.h, w); acc.a.push(w); } else { for (const f of ["k", "p", "uk"]) if (!o[f] && w[f]) o[f] = w[f]; if (!o.ex.length && w.ex.length) o.ex = w.ex; } return acc; }, {m: new Map(), a: []}).a;
   if (!e.title.trim()){ toast("Вкажіть назву уроку"); return; }
+  words = edMergeOthers(e, words);
   if (e.kind === "mat"){
     const m = S.materials[e.id]; if (!m){ toast("Матеріал не знайдено"); return; }
-    const doc = {...m, title: e.title.trim(), words, updatedAt: Date.now()}; delete doc.id;
+    const doc = {...m, title: e.title.trim(), words, updatedAt: Date.now(), updatedBy: S.uid || ""}; delete doc.id;
     e.busy = "save"; render();
     try {
       await S.db.doc("materials/" + e.id).set(doc); S.materials[e.id] = {...doc, id: e.id};
@@ -6757,7 +6771,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-10-v4";
+const BUILD = "2026-12-10-v5";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -8787,7 +8801,7 @@ const ACT = {
   rankScope(s){ S.rank.scope = s; render(); },
   editLesson(id){ openEditor(id || null); },
   edAdd(){ S.edit.words.push(blankWord()); render(); },
-  edDel(i){ S.edit.words.splice(Number(i), 1); if (!S.edit.words.length) S.edit.words.push(blankWord()); render(); },
+  edDel(i){ const w = S.edit.words[Number(i)]; if (w?.id) (S.edit.delIds ||= []).push(w.id); S.edit.words.splice(Number(i), 1); if (!S.edit.words.length) S.edit.words.push(blankWord()); render(); },
   edParse(){ const list = parseBulk(S.edit.bulk || ""); if (!list.length){ toast("Вставте хоча б один рядок зі словом"); return; } mergeWords(list); S.edit.bulk = ""; S.edit.msg = `Додано ${list.length} ${plural(list.length,"слово","слова","слів")}.`; render(); },
   edAI(){ aiFill(); },
   edSave(){ edSave(); },
