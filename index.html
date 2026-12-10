@@ -2490,7 +2490,7 @@ function render(){
   else if (staffUI()) html = teacherView();
   else if (!S.me) html = registerView();
   else html = studentView();
-  html = newVerBanner() + inAppBanner() + html;
+  html = newVerBanner() + inAppBanner() + (S.phase === "ready" ? tdOffer() : "") + html;
   const scSnap = scrollSnap(app), vKey = JSON.stringify([S.phase, S.view, S.hwSel || "", S.hwOpen || "", LANG_CUR]), y0 = window.scrollY, same = vKey === render.vKey;
   app.innerHTML = html;
   scrollRestore(app, scSnap); S.pendRender = false;
@@ -3759,7 +3759,7 @@ async function edSave(){
     try {
       await S.db.doc("materials/" + e.id).set(doc); S.materials[e.id] = {...doc, id: e.id};
       const n = await matPush(S.materials[e.id]);
-      toast(n ? `Збережено · оновлено в ${n} ${plural(n, "групі", "групах", "групах")}` : "Слова збережено"); S.view = e.back; S.edit = null; render();
+      tdClear(); toast(n ? `Збережено · оновлено в ${n} ${plural(n, "групі", "групах", "групах")}` : "Слова збережено"); S.view = e.back; S.edit = null; render();
     } catch(err){ e.busy = ""; e.msg = "Не вдалося зберегти. Спробуйте ще раз."; render(); }
     return;
   }
@@ -3770,7 +3770,7 @@ async function edSave(){
     const body = {classId: e.classId, teacherId: cls?.teacherId || "", title: e.title.trim(), date: e.date || today(), words, updatedAt: Date.now(), updatedBy: S.uid || ""};
     if (prev?.matId) body.matId = prev.matId; if (keepLinks) body.links = prev.links; if (prev?.note) body.note = prev.note;
     e.busy = "save"; render();
-    try { await S.db.doc("cvocab/" + cid).set(body); toast(e.id ? "Збережено" : "Слова з заняття додано"); S.view = e.back; S.edit = null; render(); }
+    try { await S.db.doc("cvocab/" + cid).set(body); toast(e.id ? "Збережено" : "Слова з заняття додано"); tdClear(); S.view = e.back; S.edit = null; render(); }
     catch(err){ e.busy = ""; e.msg = "Не вдалося зберегти: " + (err.code === "invalid_argument" ? "немає прав (потрібна роль Editor) або список завеликий." : "спробуйте ще раз."); render(); }
     return;
   }
@@ -3778,7 +3778,7 @@ async function edSave(){
   const id = e.id || rid("L");
   const body = {title: e.title.trim(), sub: e.sub || "", hsk: e.hsk, order: Number(e.order) || 1, hidden: !!e.hidden, words, updatedAt: Date.now(), updatedBy: S.uid || ""};
   e.busy = "save"; render();
-  try { await S.db.doc("lessons/" + id).set(body); toast(e.id ? "Урок збережено" : "Урок створено"); S.view = e.back || {name: "library"}; S.edit = null; render(); }
+  try { await S.db.doc("lessons/" + id).set(body); toast(e.id ? "Урок збережено" : "Урок створено"); tdClear(); S.view = e.back || {name: "library"}; S.edit = null; render(); }
   catch(err){ e.busy = ""; e.msg = "Не вдалося зберегти: " + (err.code === "invalid_argument" ? "немає прав на редагування або урок завеликий." : "спробуйте ще раз."); render(); }
 }
 
@@ -3938,7 +3938,7 @@ async function gedSave(){
   if (errs.length){ e.msg = "Перевірте: " + errs.join("; ") + "."; render(); return; }
   const id = e.id || rid("G");
   e.busy = "save"; render();
-  try { await S.db.doc("grammar/" + id).set(body); toast(e.id ? "Тему збережено" : "Тему створено"); S.view = e.back || {name: "library"}; S.libMode = "grammar"; S.gedit = null; render(); }
+  try { await S.db.doc("grammar/" + id).set(body); toast(e.id ? "Тему збережено" : "Тему створено"); tdClear(); S.view = e.back || {name: "library"}; S.libMode = "grammar"; S.gedit = null; render(); }
   catch(err){ e.busy = ""; e.msg = "Не вдалося зберегти: " + (err.code === "invalid_argument" ? "немає прав на редагування (потрібна роль Editor) або тема завелика." : "спробуйте ще раз."); render(); }
 }
 async function gedAI(){
@@ -6757,7 +6757,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-10-v2";
+const BUILD = "2026-12-10-v3";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -6777,6 +6777,28 @@ const IN_APP = (() => { const u = navigator.userAgent || ""; return /FBAN|FBAV|I
 function inAppBanner(){
   if (!IN_APP || S.inAppOff) return "";
   return `<div class="note bad" style="margin:12px auto;max-width:1100px"><span>🌐</span><span>Ви відкрили платформу всередині застосунку (Telegram, Instagram…). Тут можуть не працювати вхід через Google, фото й звук. Натисніть <b>⋯</b> або <b>⋮</b> угорі → <b>«Відкрити в браузері»</b> (Safari чи Chrome). <button class="btn sm ghost" data-act="inAppOff" style="margin-left:6px">Зрозуміло</button></span></div>`;
+}
+// ---- teacher drafts: a new homework, lesson words or a grammar topic being written are kept on this device
+// until saved, so a dropped connection or a reload never loses them (one tap «Відновити» brings them back)
+const tdKey = () => "asianish.tdraft." + (S.uid || "x");
+let tdT = 0;
+function tdKeep(){
+  clearTimeout(tdT); tdT = setTimeout(() => {
+    if (!S.isTeacher) return;
+    const f = document.querySelector("form[data-form=hwSave]"); if (f && S.hwEdit){ try { S.hwEdit = hwRead(f); } catch(_){} }
+    const d = {edit: S.edit || null, gedit: S.gedit || null, hwEdit: S.hwEdit || null, view: S.view, space: S.space || "", at: Date.now()};
+    try { if (d.edit || d.gedit || d.hwEdit) localStorage.setItem(tdKey(), JSON.stringify(d)); else localStorage.removeItem(tdKey()); } catch(_){}
+  }, 700);
+}
+document.addEventListener("input", () => { if (S.isTeacher && (S.edit || S.gedit || S.hwEdit)) tdKeep(); }, true);
+document.addEventListener("change", () => { if (S.isTeacher && (S.edit || S.gedit || S.hwEdit)) tdKeep(); }, true);
+function tdClear(){ clearTimeout(tdT); try { localStorage.removeItem(tdKey()); } catch(_){} }
+function tdOffer(){
+  if (!S.isTeacher || S.tdAsked || S.edit || S.gedit || S.hwEdit) return ""; let d = null;
+  try { d = JSON.parse(localStorage.getItem(tdKey()) || "null"); } catch(_){}
+  if (!d || Date.now() - (d.at || 0) > 3 * 864e5) return "";
+  const what = d.hwEdit ? `ДЗ «${d.hwEdit.title || "без назви"}»` : d.edit ? `слова «${d.edit.title || "уроку"}» (${(d.edit.words || []).length})` : `тема «${d.gedit?.title || "граматики"}»`;
+  return `<div class="note info" style="margin:12px auto;max-width:1100px;border:1px solid var(--gold)"><span>📝</span><span><b>Є незбережена чернетка:</b> ${esc(what)}. <button class="btn sm gold" data-act="tdRestore" style="margin-left:6px">Відновити</button> <button class="btn sm ghost" data-act="tdDrop">Видалити</button></span></div>`;
 }
 // ---- drafts of homework answers and teacher comments: kept on this device until sent (a closed tab or a crashed browser loses nothing)
 const draftKey = k => "asianish.draft." + (S.uid || "x") + "." + k;
@@ -8762,7 +8784,7 @@ const ACT = {
   edParse(){ const list = parseBulk(S.edit.bulk || ""); if (!list.length){ toast("Вставте хоча б один рядок зі словом"); return; } mergeWords(list); S.edit.bulk = ""; S.edit.msg = `Додано ${list.length} ${plural(list.length,"слово","слова","слів")}.`; render(); },
   edAI(){ aiFill(); },
   edSave(){ edSave(); },
-  edCancel(){ S.view = S.edit?.back || {name: "library"}; S.edit = null; render(); },
+  edCancel(){ tdClear(); S.view = S.edit?.back || {name: "library"}; S.edit = null; render(); },
   editCv(id){ openCvEditor(id || null); },
   askDelLesson(){ if (S.edit?.kind === "cv"){ S.modal = {kind: "confirm", title: "Видалити слова з заняття?", text: `«${S.edit.title}» зникне з «Лексики з уроків» у студентів. Їхні бали й прогрес за іншими словами не зміняться.`, yes: "Видалити", run: async () => { try { await S.db.doc("cvocab/" + S.edit.id).delete(); toast("Видалено"); } catch(e){ toast("Немає прав на видалення"); return; } S.view = S.edit.back; S.edit = null; render(); }}; renderModal(); return; }
     S.modal = {kind: "confirm", title: "Видалити урок?", text: `«${S.edit.title}» зникне в усіх груп. Накопичений прогрес студентів за іншими уроками не зміниться.`, yes: "Видалити", run: async () => { if (S.edit.id){ try { await S.db.doc("lessons/" + S.edit.id).delete(); toast("Урок видалено"); } catch(e){ toast("Немає прав на видалення"); return; } } S.view = S.edit.back || {name: "library"}; S.edit = null; render(); }}; renderModal(); },
@@ -8778,7 +8800,7 @@ const ACT = {
   gedPreview(){ S.gedit.preview = !S.gedit.preview; render(); },
   gedSave(){ gedSave(); },
   gedAI(){ gedAI(); },
-  gedCancel(){ S.view = S.gedit?.back || {name: "library"}; S.libMode = "grammar"; S.gedit = null; render(); },
+  gedCancel(){ tdClear(); S.view = S.gedit?.back || {name: "library"}; S.libMode = "grammar"; S.gedit = null; render(); },
   gedAskDel(){ S.modal = {kind: "confirm", title: "Видалити тему?", text: `«${S.gedit.title}» зникне для всіх студентів. Їхні бали за неї збережуться.`, yes: "Видалити", run: async () => { try { await S.db.doc("grammar/" + S.gedit.id).delete(); toast("Тему видалено"); } catch(e){ toast("Немає прав на видалення"); return; } S.view = S.gedit.back || {name: "library"}; S.libMode = "grammar"; S.gedit = null; render(); }}; renderModal(); },
   dropStaff(id){ S.modal = {kind: "confirm", title: "Прибрати запис із журналу?", text: "Це лише очищає журнал. Щоб справді забрати доступ, змініть роль людини в меню «Поділитися» платформи.", yes: "Прибрати", run: async () => { try { await S.db.doc("staff/" + id).delete(); toast("Запис прибрано"); } catch(e){ toast("Немає прав"); } }}; renderModal(); },
   deckTab(d){ if (staffUI()) S.view = {...S.view, tab: "cards"}; else S.view = {tab: "cards"}; S.mode = "vocab"; startDeck(d); render(); window.scrollTo(0, 0); },
@@ -8876,9 +8898,9 @@ const ACT = {
   hwNew(cid){ phReset("h|new"); const tid = cid ? S.classes[cid]?.teacherId : staffTid(); S.view = {name: "hw", tid: S.role === "admin" ? tid || S.view.tid : undefined}; S.hwSel = null;
     S.hwNewId = null; S.hwEdit = {id: null, title: "", classIds: cid ? [cid] : [], sids: [], date: today(), due: addDays(today(), 7), text: "", pages: "", links: [], lessonId: "", gramId: "", tasks: [], addKind: "text", answer: "text", hidden: false}; render(); window.scrollTo(0, 0); },
   hwOpenT(id){ const h = S.hw?.[id]; if (!h) return; if (S.view.name !== "hw") S.view = {name: "hw", tid: S.role === "admin" ? (h.teacherId || S.view.tid) : undefined}; S.hwSel = id; S.hwEdit = null; S.hwFbEdit = null; render(); window.scrollTo(0, 0); },
-  hwBack(){ if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwSel = null; S.hwEdit = null; S.hwFbEdit = null; render(); },
+  hwBack(){ if (S.hwEdit) tdClear(); if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwSel = null; S.hwEdit = null; S.hwFbEdit = null; render(); },
   hwEditT(id){ const h = S.hw?.[id]; if (!h) return; phReset("h|" + id); S.hwEdit = {...h, classIds: [...(h.classIds || [])], sids: [...(h.sids || [])], links: [...(h.links || [])], tasks: hwTasks(h).map(t => ({...t})), lessonId: "", gramId: "", addKind: "text"}; render(); window.scrollTo(0, 0); },
-  hwCancel(){ if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwEdit = null; render(); },
+  hwCancel(){ tdClear(); if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwEdit = null; render(); },
   phDrop(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), p = a.slice(i + 1); phDrop(k).add(p); document.querySelectorAll("[data-ph]").forEach(im => { if (im.dataset.ph === p) im.closest(".ph,.vrow,.frow")?.remove(); }); toast("Прибрано. Збережіть, щоб зміни застосувалися"); },
   vPendDel(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), n = Number(a.slice(i + 1)), L = vPend(k); const [x] = L.splice(n, 1); if (x) URL.revokeObjectURL(x.url); vBoxUpd(k); },
   recToggle(k){ if (S.rec){ const same = S.rec.k === k; recStop(); if (same) return; } recStart(k); },
@@ -8893,6 +8915,10 @@ const ACT = {
   },
   // «Лексика з уроків»: each lesson's words stay folded until opened (the lesson list stays short)
   cvFold(id){ const o = S.cvOpen ||= new Set(); o.has(id) ? o.delete(id) : o.add(id); render(); },
+  tdRestore(){ let d = null; try { d = JSON.parse(localStorage.getItem(tdKey()) || "null"); } catch(_){} S.tdAsked = true; if (!d) return render();
+    if (d.space && adminSpaces() && d.space !== S.space) ACT.space(d.space);
+    S.edit = d.edit; S.gedit = d.gedit; S.hwEdit = d.hwEdit; if (d.view) S.view = d.view; render(); window.scrollTo(0, 0); toast("Чернетку відновлено ✍️"); },
+  tdDrop(){ S.tdAsked = true; try { localStorage.removeItem(tdKey()); } catch(_){} render(); },
   verReload(){ try { flush(); } catch(_){} setTimeout(() => location.reload(), 600); },
   inAppOff(){ S.inAppOff = true; render(); },
   async hwRestore(id){
@@ -9179,7 +9205,7 @@ Object.assign(FORM, {
     const tid = staffTid() || S.classes[e.classIds[0]]?.teacherId || S.classes[S.students[e.sids[0]]?.classId]?.teacherId || "";
     const body = {title: e.title, classIds: e.classIds, sids: e.sids, date: e.date, due: e.due, text: e.text, pages: e.pages, links: e.links, lessonId: "", gramId: "", tasks: (e.tasks || []).map(t => ({id: String(t.id), k: t.k, ...(t.src ? {src: String(t.src)} : {}), ...(t.type ? {type: String(t.type)} : {}), ...(t.g ? {g: String(t.g)} : {})})), answer: e.answer, hidden: e.hidden, photos: ph.photos, files: ph.files || (old?.files || []).filter(f => !phDrop(pk).has(f.p)), ...(old?.filesGone && !(ph.files || []).length ? {filesGone: true} : {}),
       teacherId: old?.teacherId || tid, createdBy: old?.createdBy || S.uid || "", createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()};
-    if (await dbSet("homework/" + id, body, e.id ? "Збережено" : "ДЗ задано")){ S.hw = {...(S.hw || {}), [id]: {...body, id}}; phDone(pk); S.hwEdit = null; S.hwNewId = null; S.hwSel = id; render(); window.scrollTo(0, 0); }
+    if (await dbSet("homework/" + id, body, e.id ? "Збережено" : "ДЗ задано")){ tdClear(); S.hw = {...(S.hw || {}), [id]: {...body, id}}; phDone(pk); S.hwEdit = null; S.hwNewId = null; S.hwSel = id; render(); window.scrollTo(0, 0); }
     else if (ph.added.length) phApi().rm(ph.added).catch(() => {});
   },
   async hwSubmit(f){
