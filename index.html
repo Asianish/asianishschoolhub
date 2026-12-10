@@ -1101,6 +1101,19 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
     })();
     return c;
   }
+  async function refetchAll(){
+    for (const [t, c] of Object.entries(cache)){
+      if (!c.ready) continue;
+      try {
+        const fresh = new Map();
+        for (let from = 0; ; from += 1000){ const {data, error} = await sb.from(t).select("id,data").order("id").range(from, from + 999); if (error) throw error; data.forEach(r => fresh.set(r.id, r.data)); if (data.length < 1000) break; }
+        if (fresh.size || !c.rows.size){ c.rows = fresh; emit(c); }
+      } catch(_){}
+    }
+  }
+  let offAt = 0;
+  window.addEventListener("offline", () => { offAt = Date.now(); });
+  window.addEventListener("online", () => { if (offAt && Date.now() - offAt > 4000) setTimeout(refetchAll, 1500); offAt = 0; });
   const docSnap = (id, d) => ({id, exists: d !== undefined, data: () => clone(d)});
   const db = {
     collection(t){
@@ -1301,7 +1314,9 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
   let started = false;
   if (!PTOK) sb.auth.onAuthStateChange((event, session) => {
     if (event === "PASSWORD_RECOVERY"){ mode = "newpass"; msg = ""; loginView(); return; }
-    if (event === "SIGNED_OUT"){ if (started) location.reload(); return; }
+    // a dropped connection can look like "signed out" for a moment: check again before leaving the page (the progress is kept on the device anyway)
+    if (event === "SIGNED_OUT"){ if (!started) return;
+      setTimeout(async () => { let ok = false; try { ok = !!(await sb.auth.getSession()).data?.session || !!(await sb.auth.refreshSession()).data?.session; } catch(_){} if (!ok) location.reload(); }, 2500); return; }
     if (session && !started && mode !== "newpass"){ started = true; setTimeout(() => startApp(session), 0); }
   });
   if (!PTOK) sb.auth.getSession().then(({data}) => {
@@ -1882,7 +1897,9 @@ let saveTimer = null, saving = false, again = false;
 // the profile is written at most once every SAVE_GAP ms while a student clicks through cards (each write of a big profile costs database disk work);
 // anything pending is written at once when the tab is hidden, closed or switched
 const SAVE_GAP = 6000; let lastFlushAt = 0;
-function saveMe(){ if (!S.me) return; checkAch(); if (S.store === "test") return; S.me.rev = (S.me.rev || 0) + 1; S.me.updatedAt = Date.now(); if (saveTimer) return; saveTimer = setTimeout(() => { saveTimer = 0; flush(); }, Math.max(800, SAVE_GAP - (Date.now() - lastFlushAt))); }
+let pendT = 0;
+function pendKeep(){ clearTimeout(pendT); pendT = setTimeout(() => { if (!S.me || S.store !== "remote") return; try { localStorage.setItem(pendKey(), JSON.stringify({me: clone(S.me), lang: LANG_CUR, alt: S.myAlt || "", at: Date.now()})); } catch(_){} }, 400); }
+function saveMe(){ if (!S.me) return; checkAch(); if (S.store === "test") return; S.me.rev = (S.me.rev || 0) + 1; S.me.updatedAt = Date.now(); pendKeep(); if (saveTimer) return; saveTimer = setTimeout(() => { saveTimer = 0; flush(); }, Math.max(800, SAVE_GAP - (Date.now() - lastFlushAt))); }
 const flushNow = () => { if (saveTimer){ clearTimeout(saveTimer); saveTimer = 0; flush(); } };
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushNow(); });
 window.addEventListener("pagehide", flushNow);
@@ -1964,7 +1981,7 @@ async function flush(){
   if (again){ again = false; flush(); }
 }
 const pendKey = () => "asianish.pending." + (S.uid || "x");
-function syncOk(){ try { localStorage.removeItem(pendKey()); } catch(_){} if (S.syncLag){ S.syncLag = false; clearTimeout(S.syncT); render(); } }
+function syncOk(){ try { if (!saveTimer){ clearTimeout(pendT); localStorage.removeItem(pendKey()); } } catch(_){} if (S.syncLag){ S.syncLag = false; clearTimeout(S.syncT); render(); } }
 function syncLater(e){
   try { localStorage.setItem(pendKey(), JSON.stringify({me: clone(S.me), lang: LANG_CUR, alt: S.myAlt || "", at: Date.now()})); } catch(_){}
   if (!S.syncLag){ S.syncLag = true; render(); }
@@ -2201,7 +2218,12 @@ function syncMe(){
     return;
   }
   if (S.myAlt == null) S.myAlt = altSaved();
-  if (S.myAlt && S.uid && S.stuRaw?.[S.uid] && !S.students[meId()]){ S.myAlt = ""; altRemember(""); S.me = null; S.store = null; S.cards = null; S.ex = null; S.level = null; }
+  if (S.myAlt && S.uid && S.stuRaw?.[S.uid] && !S.students[meId()]){
+    const a = S.stuRaw[S.uid].alt?.[S.myAlt];
+    // the language was really removed by the school → back to the main language; a profile that briefly came without its languages (bad connection) changes nothing
+    if (S.stuRaw[S.uid].alt && (!a || a.deleted)){ S.myAlt = ""; altRemember(""); S.me = null; S.store = null; S.cards = null; S.ex = null; S.level = null; }
+    else return;
+  }
   const remote = S.uid ? S.students[meId()] : null;
   if (remote){
     if (!S.me || S.store !== "remote"){
@@ -6735,7 +6757,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-10-v1";
+const BUILD = "2026-12-10-v2";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
