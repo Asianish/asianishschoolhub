@@ -6757,17 +6757,24 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-10-v3";
+const BUILD = "2026-12-10-v4";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
     const t = await (await fetch(location.pathname + "?v=" + Date.now(), {cache: "no-store"})).text();
     const m = /const BUILD = "([^"]+)"/.exec(t);
-    if (m && m[1] !== BUILD){ S.newVer = m[1]; render(); }
+    if (m && m[1] !== BUILD){ S.newVer = m[1]; render(); verAuto(); }
   } catch(_){}
 }
 setTimeout(verCheck, 20000); setInterval(verCheck, 15 * 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (S.verAt || 0) > 5 * 60000){ S.verAt = Date.now(); verCheck(); } });
+// an old tab must not keep running old code for days: when nobody is looking at it (hidden tab) and nothing is being typed, it updates itself
+function verAuto(){
+  if (!S.newVer || !document.hidden || S.edit || S.gedit || S.hwEdit || S.hwOpen || S.hwFbEdit) return;
+  try { flush(); } catch(_){}
+  setTimeout(() => { if (document.hidden) location.reload(); }, 1500);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) setTimeout(verAuto, 1000); });
 function newVerBanner(){
   if (!S.newVer) return "";
   return `<div class="note info" style="margin:12px auto;max-width:1100px;border:1px solid var(--gold)"><span>✨</span><span><b>Платформа оновилась.</b> Натисніть, щоб побачити нові можливості — ваш прогрес збережено. <button class="btn sm gold" data-act="verReload" style="margin-left:6px">Оновити сторінку</button></span></div>`;
