@@ -811,6 +811,7 @@ tr.top10 td{background:rgba(201,161,93,.07)}tr.top10 td:first-child{box-shadow:i
 .nk-sub{--nc:#2f6fd6;--nb:#e7f0ff}.nk-ok{--nc:#1f8a55;--nb:#e3f6ec}.nk-redo{--nc:#d9771e;--nb:#fff0e0}.nk-late{--nc:#d23c4b;--nb:#fde7ea}.nk-soon{--nc:#c48a12;--nb:#fff6dc}
 .nk-cards{--nc:#7a4fd1;--nb:#f0e9ff}.nk-board{--nc:#d14f8a;--nb:#ffe8f2}.nk-par{--nc:#0f8f8f;--nb:#e0f6f6}.nk-new{--nc:#23806a;--nb:#e2f4ee}.nk-nocode{--nc:#c2410c;--nb:#ffeadf}.nk-wait{--nc:#3b5bd9;--nb:#e8ecff}
 .cvfold{align-self:flex-start}
+.cardrules{margin-top:14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);padding:10px 14px;font-size:14px;color:var(--muted,#6b6b6b)}.cardrules summary{cursor:pointer;font-weight:700;color:var(--ink,#2C2C2C)}.cardrules ul{margin:8px 0 2px;padding-left:18px;display:grid;gap:6px}
 .leftrow{padding:10px 12px;border-top:0!important;border-radius:14px;background:rgba(201,161,93,.1)}.chip[disabled]{opacity:.6;cursor:default}
 .wsbtn{background:var(--gold-soft,#f3e6cc)!important;font-weight:700}
 .cvlinks{display:flex;flex-wrap:wrap;gap:8px}.mslist{display:grid;gap:4px;max-height:46vh;overflow:auto;padding:4px 2px}.msrow{padding:6px 8px;border-radius:10px}.msrow:hover{background:rgba(201,161,93,.10)}.msall{border-bottom:1px solid rgba(35,72,63,.12);padding-bottom:10px}
@@ -4139,7 +4140,7 @@ function dashView(){
   return `${planHtml(me, ctx)}
     <div class="tiles">
       <div class="tile key"><b>${st.mastered}</b><span>опановано слів</span></div>
-      <div class="tile"><b>${st.due}</b><span>повторити сьогодні</span></div>
+      <button class="tile tilebtn" data-act="deckTab" data-arg="due"><b>${st.due}</b><span>повторити сьогодні${st.due ? " · відкрити →" : ""}</span></button>
       <div class="tile"><b>${st.learning}</b><span>вивчаються зараз</span></div>
       <div class="tile"><b>${st.streak}</b><span>${plural(st.streak,"день","дні","днів")} поспіль</span></div>
       <div class="tile"><b>${place ? place : "—"}</b><span>місце в рейтингу</span></div>
@@ -5411,6 +5412,7 @@ async function recStart(k){
 const vExt = t => /mp4|m4a|aac/.test(t) ? "m4a" : /ogg/.test(t) ? "ogg" : /mpeg|mp3/.test(t) ? "mp3" : "webm";
 const phCount = k => phSavedOf(k).filter(p => !phDrop(k).has(p)).length + phPend(k).length;
 document.addEventListener("click", e => { if (e.target?.matches?.("input[type=file]")) S.filePick = Date.now(); }, true);
+document.addEventListener("toggle", e => { if (e.target?.classList?.contains("cardrules")) S.cardRules = e.target.open; }, true);
 const filePickEnd = () => { if (!S.filePick) return; S.filePick = 0; setTimeout(() => { if (S.pendRender && !uiHeld()) onData(); }, 300); };
 document.addEventListener("change", e => { if (e.target?.matches?.("input[type=file]")) setTimeout(filePickEnd, 0); }, true);
 window.addEventListener("focus", () => { if (S.filePick) setTimeout(() => { if (S.filePick && Date.now() - S.filePick > 1500) filePickEnd(); }, 1500); });
@@ -6774,7 +6776,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-12-v1";
+const BUILD = "2026-12-12-v2";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7418,6 +7420,12 @@ function cardsView(){
     ${ctx.preview ? "" : `<div class="cardextra">${inBank(w.id)
       ? `<button class="btn sm gold" data-act="bankLearned" data-arg="${esc(w.id)}">✓ Вивчив: прибрати з банки слів</button>`
       : `<button class="btn sm" data-act="bankAdd" data-arg="${esc(w.id)}">☆ Додати до банки слів</button>`}</div>`}
+    ${ctx.preview ? "" : `<details class="cardrules" ${S.cardRules ? "open" : ""}><summary>Як працюють картки</summary><ul>
+      <li><b>Знаю</b> — слово одразу <b>опановане</b> ✅. Через кілька днів воно ще раз з'явиться для повторення, щоб не забулося.</li>
+      <li><b>Повторити</b> — ви ще не знаєте слово. Воно повернеться найближчим часом, а опанованим стане, коли ви натиснете «Знаю» у <b>3 різні дні</b> (платформа сама нагадає в «Повторити сьогодні»). За таке слово — бонус +${PTS.master} балів.</li>
+      <li><b>Наступна картка</b> — пропустити, нічого не змінюється.</li>
+      <li><b>☆ Додати до банки слів</b> — слово потрапить у ваш особистий список для окремого тренування (це не «Знаю»).</li>
+      <li>Одне слово зараховується раз на день: повторне «Знаю» того ж дня балів не додає.</li></ul></details>`}
   </div>`;
 }
 function cardAct(kind){
