@@ -1420,6 +1420,9 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
 // ---------- constants
 const INT = [0, 1, 2, 4, 8, 16, 30];   // days to the next review after reaching stage N
 const MASTER = 3;                        // stage at which a word counts as mastered
+// «Знаю — це знаю»: a word the student marked «Знаю» and never «Повторити» counts as mastered at once;
+// a word that was once «Повторити» becomes mastered after «Знаю» on 3 different days (spaced repetition)
+const isMast = p => !!p && ((p.s || 0) >= MASTER || ((p.s || 0) >= 1 && !(p.bad > 0)));
 // Level codes carry the language: HSK1… = Chinese, KO1… = Korean (급), N5… = Japanese (JLPT).
 // HSK holds the levels of the language that is open right now (it is refilled by setLangCur).
 const LVSETS = {zh: ["HSK1","HSK2","HSK3","HSK4","HSK5"], ko: ["KO1","KO2","KO3","KO4"], ja: ["N5","N4","N3","N2"]};
@@ -1820,11 +1823,11 @@ function bankWords(){ if (!S.me) return []; return [...(S.me.bank || []).map(wor
 const inBank = id => !!S.me && ((S.me.bank || []).includes(id) || isOwn(id));
 // teachers and the administrator always see the real name (with the nickname in brackets); students see the nickname the student chose
 const dispName = st => (S.isTeacher && !S.testAs && st.name ? st.name + (st.useAlias && st.alias && st.alias !== st.name ? ` (${st.alias})` : "") : (st.useAlias && st.alias ? st.alias : st.name)) || "Студент";
-const masteredAll = st => Object.entries(st.words || {}).filter(([id, w]) => w.s >= MASTER && !isOwn(id)).length;
+const masteredAll = st => Object.entries(st.words || {}).filter(([id, w]) => isMast(w) && !isOwn(id)).length;
 function streak(st){ const log = st.log || {}, fz = new Set(st.frz || []); let d = today(); if (!log[d]?.a) d = addDays(d, -1); let n = 0; while (log[d]?.a || fz.has(d)){ if (log[d]?.a) n++; d = addDays(d, -1); } return n; }
 function statsOf(st, lessons){
   const d = today(), ws = wordsOf(lessons); let mastered = 0, due = 0, learning = 0;
-  for (const w of ws){ const p = st.words?.[w.id]; if (!p) continue; if (p.s >= MASTER) mastered++; else learning++; if (p.due <= d && p.s < 6) due++; }
+  for (const w of ws){ const p = st.words?.[w.id]; if (!p) continue; if (isMast(p)) mastered++; else learning++; if (p.due <= d && p.s < 6) due++; }
   const acc = st.exTotal ? Math.round(100 * (st.exOk || 0) / st.exTotal) : null;
   return {total: ws.length, mastered, due, learning, fresh: ws.length - mastered - learning, acc, exDone: st.exDone || 0, streak: streak(st), points: ptsAll(st)};
 }
@@ -3110,7 +3113,7 @@ function studentTable(entries, tid){
 const PROG_ST = {m: ["Вивчено", "var(--ok)"], l: ["Вчить", "var(--gold)"], n: ["Ще не відкрито", "var(--line)"]};
 function wordStatus(st, wid){
   const p = st?.words?.[wid]; if (!p) return "n";
-  if (p.s >= MASTER) return "m";
+  if (isMast(p)) return "m";
   return "l";
 }
 function progData(st, cls){
@@ -4584,7 +4587,7 @@ function achValues(me){
   if (me === S.me){ Object.assign(v, hwAchValues()); if (S.uid && !S.testAs){ const b = bestWins(meId()); v.bestN = b.n; v.bestFirst = b.first; } }
   for (const h of HSK.slice(0, 6)){
     const ws = wordsOf(lessonsSorted().filter(l => l.hsk === h && !l.hidden));
-    const m = ws.filter(w => (me.words?.[w.id]?.s || 0) >= MASTER).length;
+    const m = ws.filter(w => isMast(me.words?.[w.id])).length;
     v["lv:" + h] = ws.length ? Math.floor(100 * m / ws.length) : 0; v["lvn:" + h] = ws.length;
   }
   for (const k of Object.keys(me.flags || {})) v["f:" + k] = me.flags[k] ? 1 : 0;
@@ -6771,7 +6774,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-10-v5";
+const BUILD = "2026-12-12-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7391,7 +7394,7 @@ function cardsView(){
   }
   const exs = exList(w);
   return chooser + `<div class="flashwrap">
-    <div class="counter"><span>Картка ${c.i + 1} з ${c.queue.length}</span><span>${p ? (p.s >= MASTER ? "Опановано" : p.due <= d ? "Час повторити" : "Наступне повторення " + fmtDate(p.due)) : "Нове слово"}</span></div>
+    <div class="counter"><span>Картка ${c.i + 1} з ${c.queue.length}</span><span>${p ? (isMast(p) ? "Опановано" : p.due <= d ? "Час повторити" : "Наступне повторення " + fmtDate(p.due)) : "Нове слово"}</span></div>
     <div class="flash ${c.flipped ? "is-flipped" : ""}" data-act="flip" role="button" tabindex="0" aria-label="Перевернути картку">
       <div class="inner">
         <div class="face front" aria-hidden="${c.flipped}">${lesson}${stage}
@@ -7425,20 +7428,24 @@ function cardAct(kind){
     let w = me.words[wid], pts = 0, msg = "";
     if (kind === "know"){
       if (!w || (w.s === 0 && !w.ok)){
-        w = me.words[wid] = {...(w || {}), s: 1, due: addDays(d, INT[1]), last: d, ok: 1, bad: w?.bad || 0};
-        if (onceToday(me, "k:" + wid)) pts = PTS.know; msg = `Нове слово: крок 1 з ${MASTER}`;
+        // known from the first look: mastered at once (it still comes back for a review in a few days so it is not forgotten)
+        const fresh = !(w?.bad > 0);
+        w = me.words[wid] = {...(w || {}), s: fresh ? MASTER : 1, due: addDays(d, INT[fresh ? MASTER : 1]), last: d, ok: 1, bad: w?.bad || 0, ...(fresh ? {m: 1} : {})};
+        if (onceToday(me, "k:" + wid)) pts = PTS.know;
+        if (fresh){ logAdd(me, "m", 1); msg = "Знаю ✓ Слово опановано"; } else msg = `Крок 1 з ${MASTER}`;
       }
       else if (w.last === d && w.s > 0 && !me.dk.k.includes("r:" + wid)){ msg = "Це слово сьогодні вже зараховано"; }
       else if (w.due > d){ msg = "Ще рано: повторення " + fmtDate(w.due); }
       else {
         w.s = Math.min(w.s + 1, 6); w.last = d; w.ok = (w.ok || 0) + 1; w.due = addDays(d, INT[w.s]);
         if (onceToday(me, "k:" + wid)) pts = PTS.know;
-        if (w.s >= MASTER && !w.m){ w.m = 1; logAdd(me, "m", 1); msg = "Слово опановано!"; if (!isOwn(wid)){ addPoints(me, PTS.master, "b"); msg += ` +${PTS.master} бонус`; } }
-        else msg = w.s < MASTER ? `Крок ${w.s} з ${MASTER}` : "Повторено, наступний раз " + fmtDate(w.due);
+        if (w.s >= MASTER && !w.m && w.bad > 0){ w.m = 1; logAdd(me, "m", 1); msg = "Слово опановано!"; if (!isOwn(wid)){ addPoints(me, PTS.master, "b"); msg += ` +${PTS.master} бонус`; } }
+        else { if (!w.m && isMast(w)) w.m = 1; msg = !isMast(w) ? `Крок ${w.s} з ${MASTER}` : "Повторено, наступний раз " + fmtDate(w.due); }
       }
     } else {
       if (!w) w = me.words[wid] = {s: 0, due: d, last: "", ok: 0, bad: 0};
       w.s = Math.max(0, w.s - 1); w.due = d; w.last = d; w.bad = (w.bad || 0) + 1; addWrong(me, wid);
+      if (w.m && !isMast(w)) w.m = 0;   // forgotten: it goes back to «вивчаються» and is mastered again after 3 days of «Знаю»
       if (onceToday(me, "r:" + wid)) pts = PTS.again;
       msg = "Повернемося до цього слова ще раз";
     }
