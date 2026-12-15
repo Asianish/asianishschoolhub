@@ -6776,7 +6776,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-12-v2";
+const BUILD = "2026-12-15-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7576,8 +7576,28 @@ function segment(s, keep){
   return out;
 }
 const exWith = w => exList(w).filter(x => x.zh.includes(coreH(w.h)));
+// «Складіть речення»: the answer, the teacher's other variants, and in Chinese the time put at the very beginning
+// (我今天晚上在家看电视 = 今天晚上我在家看电视) — both orders are correct, as the grammar rule itself says
+const ZH_TIME = /^(今天|明天|昨天|后天|前天|现在|刚才|早上|上午|中午|下午|晚上|夜里|每天|天天|周末|今年|明年|去年|以前|以后|最近|星期.|周.|礼拜.|[0-9一二三四五六七八九十两半]+(点|点钟|号|日|月|年|分钟?|个月)?.*|.+的时候)$/;
+function orderOk(q, seq){
+  const strip = x => stripP(x), built = strip(seq.join("")), ok = [q.a, ...(q.alt || [])].map(strip);
+  if (ok.includes(built)) return true;
+  if (!/[\u4e00-\u9fff]/.test(q.a || "")) return false;
+  // the answer as a sequence of the given pieces
+  const words = [...(q.words || [])], ans = []; let rest = strip(q.a);
+  while (rest){ const k = words.findIndex(w => w && rest.startsWith(strip(w))); if (k < 0) return false; ans.push(words[k]); rest = rest.slice(strip(words[k]).length); words.splice(k, 1); }
+  // subject + time… + rest  →  time… + subject + rest (and back)
+  const isT = x => ZH_TIME.test(strip(x));
+  const flip = a => {
+    if (isT(a[0])){ let j = 0; while (j < a.length && isT(a[j])) j++; return j < a.length ? [a[j], ...a.slice(0, j), ...a.slice(j + 1)] : null; }   // time + subject → subject + time
+    let k = 1; while (k < a.length && isT(a[k])) k++; return k > 1 ? [...a.slice(1, k), a[0], ...a.slice(k)] : null;                               // subject + time → time + subject
+  };
+  const v = flip(ans); return !!v && strip(v.join("")) === built;
+}
 function soundAlike(w, pool){
-  const t = tonelessPy(w.p); const c = pool.filter(x => x.p && x.h !== w.h && x.id !== w.id && !/[（(]/.test(x.h));
+  // a word that sounds exactly the same (再/在 zài, 他们/它们 tāmen) can't be told apart by ear: never offer it as the other option
+  const same = p => String(p || "").toLowerCase().normalize("NFC").replace(/[\s'’·\-]/g, "");
+  const t = tonelessPy(w.p), wp = same(w.p); const c = pool.filter(x => x.p && x.h !== w.h && x.id !== w.id && !/[（(]/.test(x.h) && same(x.p) !== wp);
   const score = x => { const u = tonelessPy(x.p); if (u === t) return 3; if (u.slice(0, 2) === t.slice(0, 2) && x.h.length === w.h.length) return 2; if (x.h.length === w.h.length) return 1; return 0; };
   let best = 0; for (const x of c) best = Math.max(best, score(x));
   const cand = c.filter(x => score(x) === best); return cand.length ? cand[Math.floor(Math.random() * cand.length)] : null;
@@ -8796,14 +8816,14 @@ const ACT = {
   dPickW(k){ const p = S.gdrill.prep[S.gdrill.i]; k = Number(k); if (!p.order.includes(k)) p.order.push(k); render(); },
   dUndo(k){ const p = S.gdrill.prep[S.gdrill.i]; k = Number(k); p.order = p.order.filter(x => x !== k); render(); },
   dReset(){ S.gdrill.prep[S.gdrill.i].order = []; render(); },
-  dCheck(){ const d = S.gdrill, q = d.items[d.i], p = d.prep[d.i]; if (d.ans[d.i]) return; const built = p.order.map(k => q.words[k]).join(""); const ok = [q.a, ...(q.alt || [])].map(stripP).includes(stripP(built)); d.ans[d.i] = {ok}; dRecord(ok); render(); },
+  dCheck(){ const d = S.gdrill, q = d.items[d.i], p = d.prep[d.i]; if (d.ans[d.i]) return; const built = p.order.map(k => q.words[k]).join(""); const ok = orderOk(q, p.order.map(k => q.words[k])); d.ans[d.i] = {ok}; dRecord(ok); render(); },
   dNext(){ const d = S.gdrill; if (d.i + 1 < d.items.length){ d.i++; render(); } else dFinish(); },
   gRetry(){ openGram(S.gram.id); },
   gPick(a){ const [i, k] = split2(a); const g = S.grammar[S.gram.id]; if (S.gram.ans[i]) return; const ok = k === g.ex[i].a; S.gram.ans[i] = {pick: k, ok}; gramRecord(i, ok); render(); },
   gOrderPick(a){ const [i, k] = split2(a); const o = S.gram.order[i] = S.gram.order[i] || []; if (!o.includes(k)) o.push(k); render(); },
   gOrderUndo(a){ const [i, k] = split2(a); S.gram.order[i] = (S.gram.order[i] || []).filter(x => x !== k); render(); },
   gOrderReset(i){ S.gram.order[Number(i)] = []; render(); },
-  gOrderCheck(i){ i = Number(i); const q = S.grammar[S.gram.id].ex[i]; const built = (S.gram.order[i] || []).map(k => q.words[k]).join(""); const alts = [q.a, ...(q.alt || [])].map(stripP); const ok = alts.includes(stripP(built)); S.gram.ans[i] = {ok}; gramRecord(i, ok); render(); },
+  gOrderCheck(i){ i = Number(i); const q = S.grammar[S.gram.id].ex[i]; const built = (S.gram.order[i] || []).map(k => q.words[k]).join(""); const ok = orderOk(q, (S.gram.order[i] || []).map(k => q.words[k])); S.gram.ans[i] = {ok}; gramRecord(i, ok); render(); },
   period(p){ S.rank.period = p; render(); },
   hwcLang(l){ const f = (S.hwc ||= {}); f.lang = l === "-" ? "" : l; f.tid = ""; f.cls = ""; render(); },
   hwcReset(){ const ft = S.role === "admin" ? (S.view.tid || "") : (myTeacherId() || "__none"); if (ft){ ((S.hwcT ||= {})[ft] ||= {}).cls = ""; } else { S.hwc = {lang: "", tid: "", cls: ""}; } render(); },
