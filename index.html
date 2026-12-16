@@ -1900,7 +1900,7 @@ function addWrong(me, wid){ me.wrong = me.wrong || []; if (!me.wrong.includes(wi
 let saveTimer = null, saving = false, again = false;
 // the profile is written at most once every SAVE_GAP ms while a student clicks through cards (each write of a big profile costs database disk work);
 // anything pending is written at once when the tab is hidden, closed or switched
-const SAVE_GAP = 6000; let lastFlushAt = 0;
+const SAVE_GAP = 20000; let lastFlushAt = 0;  // every change is also kept on the device at once (pendKeep), so a longer gap loses nothing
 let pendT = 0;
 function pendKeep(){ clearTimeout(pendT); pendT = setTimeout(() => { if (!S.me || S.store !== "remote") return; try { localStorage.setItem(pendKey(), JSON.stringify({me: clone(S.me), lang: LANG_CUR, alt: S.myAlt || "", at: Date.now()})); } catch(_){} }, 400); }
 function saveMe(){ if (!S.me) return; checkAch(); if (S.store === "test") return; S.me.rev = (S.me.rev || 0) + 1; S.me.updatedAt = Date.now(); pendKeep(); if (saveTimer) return; saveTimer = setTimeout(() => { saveTimer = 0; flush(); }, Math.max(800, SAVE_GAP - (Date.now() - lastFlushAt))); }
@@ -6776,7 +6776,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-15-v1";
+const BUILD = "2026-12-16-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
