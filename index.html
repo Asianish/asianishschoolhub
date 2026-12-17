@@ -1924,7 +1924,7 @@ function mergeProf(a, b){
   if (a.dk && b.dk){ o.dk = a.dk.d === b.dk.d ? {d: a.dk.d, k: [...new Set([...(b.dk.k || []), ...(a.dk.k || [])])]} : (String(a.dk.d) > String(b.dk.d) ? a.dk : b.dk); }
   for (const k of ["wrong", "bank", "bankAdded"]) if (Array.isArray(a[k]) || Array.isArray(b[k])){
     const seen = new Set(), out = []; for (const x of [...(b[k] || []), ...(a[k] || [])]){ const key = typeof x === "object" ? JSON.stringify(x) : String(x); if (!seen.has(key)){ seen.add(key); out.push(x); } } o[k] = out; }
-  for (const k of ["ach", "gram", "texts", "gdrill", "xm", "sk", "skm", "hg", "flags", "bankOwn"]) if (a[k] && b[k] && typeof a[k] === "object" && typeof b[k] === "object" && !Array.isArray(a[k])) o[k] = {...b[k], ...a[k]};
+  for (const k of ["ach", "gram", "texts", "gdrill", "xm", "sk", "skm", "hg", "flags", "bankOwn", "kj", "kjl", "kjx"]) if (a[k] && b[k] && typeof a[k] === "object" && typeof b[k] === "object" && !Array.isArray(a[k])) o[k] = {...b[k], ...a[k]};
   o.rev = Math.max(Number(a.rev) || 0, Number(b.rev) || 0) + 1; o.updatedAt = Date.now();
   return o;
 }
@@ -6091,7 +6091,8 @@ const kjKun = k => { const [a, b] = String(k).split("."); return b ? `${esc(a)}<
 const kjRuby = (h, k) => furiSegHtml(furiAlign(h, k) || [[h, JA_KANJI.test(h) ? k : null]]);
 const kjRef = l => /^Повторення/.test(l.ref) ? kjL(l.ref, l.ref.replace("Повторення", "Review")) : l.ref;
 const kjMine = () => !!(S.me && !staffUI() && !currentCtx().preview);
-const kjRec = c => (kjMine() && S.me.kj?.[c]) || [0, 0];
+// a lesson's «вивчено» counts only answers given in the lesson's own exercises (me.kjl); the level-wide exercises do not fill lessons in advance
+const kjRec = c => (kjMine() && S.me.kjl?.[c]) || [0, 0];
 const kjKnown = c => { const [o, b] = kjRec(c); return o >= 3 && o >= b * 2; };
 function kjLevels(){
   const ctx = currentCtx(); if (staffUI() || ctx.preview) return KJ_LV;
@@ -6121,7 +6122,7 @@ function kjList(d){
 const KJ_QM = [["mean", "意", "Значення", "Кандзі → значення", "Meaning", "Kanji → meaning"], ["kanji", "字", "Знайди кандзі", "Значення → кандзі", "Find the kanji", "Meaning → kanji"],
   ["on", "音", "Онʼйомі", "Китайське читання кандзі", "On reading", "The Sino-Japanese reading"], ["kun", "訓", "Кунʼйомі", "Японське читання кандзі", "Kun reading", "The native Japanese reading"],
   ["read", "読", "Читання слів", "Слово ієрогліфами → як читається", "Reading words", "Word in kanji → how it is read"], ["write", "書", "Запис слів", "Читання й значення → як пишеться", "Writing words", "Reading and meaning → how it is written"]];
-const kjCards = pre => `<div class="exgrid">${KJ_QM.map(([k, g, n, dsc, ne, de]) => { const best = kjMine() ? S.me.kjx?.[pre + k] : null;
+const kjCards = (pre, bestPre = pre) => `<div class="exgrid">${KJ_QM.map(([k, g, n, dsc, ne, de]) => { const best = kjMine() ? S.me.kjx?.[bestPre + k] : null;
   return `<button class="excard" data-act="kjStart" data-arg="${pre}${k}"><span class="glyph" lang="ja" style="font-size:1.6rem">${g}</span><b>${kjL(n, ne)}</b><span class="small muted">${kjL(dsc, de)}</span>${best != null ? `<span class="small" style="color:var(--ok)">${kjL("Найкраще", "Best")}: ${best}/10</span>` : ""}</button>`; }).join("")}</div>`;
 function kjLevelEx(d){
   return `<section class="stack" style="gap:10px"><h3 style="margin:0">${kjL("Вправи на весь рівень", "Exercises for the whole level")} ${esc(d.lv)}</h3>${kjCards("lv:")}</section>`;
@@ -6131,7 +6132,7 @@ function kjLesson(d, l){
   const top = `<div class="spread"><button class="link" data-act="kjBack">← ${kjL("Усі уроки", "All lessons")} ${esc(d.lv)}</button><span class="small muted">${esc(l.book)} · ${kjL("урок", "lesson")} ${esc(kjRef(l))}</span></div>
     <div><div class="eyebrow">${esc(d.lv)} · ${kjL("Урок", "Lesson")} ${l.n}</div><h2 class="kjtitle" lang="ja">${l.k.map(x => esc(x.c)).join(" ")}</h2></div>`;
   const tabs = `<div class="seg hgtabs" role="group" aria-label="${kjL("Розділ уроку", "Lesson section")}">${[["learn", kjL("Кандзі", "Kanji")], ["read", kjL("Читання", "Reading")], ["ex", kjL("Вправи", "Exercises")]].map(([k, n]) => `<button aria-pressed="${sec === k}" data-act="kjSec" data-arg="${k}">${n}</button>`).join("")}</div>`;
-  const body = sec === "read" ? kjRead(l) : sec === "ex" ? (st.quiz ? kjQuizView(st.quiz) : kjCards("") + `<div class="row"><button class="btn" data-act="bsOpen" data-h="${esc(l.k.map(x => x.c).join(""))}" data-p="" data-uk="">${ICON_BRUSH} ${kjL("Прописи всіх кандзі уроку", "Write all kanji of the lesson")}</button></div>`) : `<div class="stack" style="gap:14px">${l.k.map(kjCard).join("")}</div>`;
+  const body = sec === "read" ? kjRead(l) : sec === "ex" ? (st.quiz ? kjQuizView(st.quiz) : kjCards("", l.id + ":") + `<div class="row"><button class="btn" data-act="bsOpen" data-h="${esc(l.k.map(x => x.c).join(""))}" data-p="" data-uk="">${ICON_BRUSH} ${kjL("Прописи всіх кандзі уроку", "Write all kanji of the lesson")}</button></div>`) : `<div class="stack" style="gap:14px">${l.k.map(kjCard).join("")}</div>`;
   const nav = `<div class="spread">${prev ? `<button class="btn ghost sm" data-act="kjOpen" data-arg="${esc(prev.id)}">← ${kjL("Урок", "Lesson")} ${prev.n}</button>` : "<span></span>"}${next ? `<button class="btn ghost sm" data-act="kjOpen" data-arg="${esc(next.id)}">${kjL("Урок", "Lesson")} ${next.n} →</button>` : ""}</div>`;
   return top + tabs + body + nav;
 }
@@ -6203,7 +6204,7 @@ function kjStart(arg){
   const st = kjState(), lvScope = String(arg).startsWith("lv:"), mode = String(arg).replace("lv:", ""), d = KJD[st.lv]?.data; if (!d) return;
   const pool = kjPool(d, lvScope), all = d.lessons.flatMap(l => l.k);
   const qs = kjMakeQs(mode, pool, all); if (!qs.length){ toast(kjL("Для цієї вправи в уроці замало кандзі", "Not enough kanji in this lesson for the exercise")); return; }
-  st.quiz = {mode, scope: lvScope ? "lv" : "les", qs, i: 0, ok: 0, ans: null}; if (!lvScope) st.sec = "ex";
+  st.quiz = {mode, scope: lvScope ? "lv" : "les", lid: lvScope ? "" : st.lid, qs, i: 0, ok: 0, ans: null}; if (!lvScope) st.sec = "ex";
   render(); window.scrollTo(0, 0);
 }
 function kjAnswer(k){
@@ -6211,8 +6212,9 @@ function kjAnswer(k){
   if (kjMine()){ const me = S.me; me.exTotal = (me.exTotal || 0) + 1; logAdd(me, "a", 1); dailyCheck(me);
     skAdd(me, q.mode === "on" || q.mode === "kun" || q.mode === "read" ? "sound" : q.mode === "write" ? "write" : "words", ok);
     const kj = me.kj = me.kj || {}, r = kj[x.c.c] = kj[x.c.c] || [0, 0]; r[ok ? 0 : 1]++;
+    if (q.scope !== "lv"){ const kl = me.kjl = me.kjl || {}, rl = kl[x.c.c] = kl[x.c.c] || [0, 0]; rl[ok ? 0 : 1]++; }
     if (ok){ me.exOk = (me.exOk || 0) + 1; if (onceToday(me, "kj:" + q.mode + ":" + x.key)){ me.cor = (me.cor || 0) + 1; addPoints(me, PTS.correct, "e"); logAdd(me, "c", 1); } }
-    if (q.i === q.qs.length - 1){ const key = (q.scope === "lv" ? "lv:" : "") + q.mode, b = me.kjx = me.kjx || {}; b[key] = Math.max(b[key] || 0, q.ok); me.exDone = (me.exDone || 0) + 1; xmAdd(me, "kanji"); }
+    if (q.i === q.qs.length - 1){ const key = (q.scope === "lv" ? "lv:" : (q.lid || "") + ":") + q.mode, b = me.kjx = me.kjx || {}; b[key] = Math.max(b[key] || 0, q.ok); me.exDone = (me.exDone || 0) + 1; xmAdd(me, "kanji"); }
     saveMe(); }
   if (x.w) speak(x.w.k); else if (q.mode === "on" || q.mode === "kun") speak(x.opts[x.a]);
   render();
@@ -6782,7 +6784,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-16-v2";
+const BUILD = "2026-12-16-v3";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
