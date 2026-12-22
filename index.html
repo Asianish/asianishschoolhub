@@ -6784,7 +6784,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-16-v3";
+const BUILD = "2026-12-22-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7612,7 +7612,8 @@ function soundAlike(w, pool){
 }
 
 // ---- question generators
-function distract(w, pool, field, k){ const seen = new Set([w[field]]); const out = []; for (const x of shuffle(pool)){ if (!x[field] || seen.has(x[field])) continue; seen.add(x[field]); out.push(x[field]); if (out.length >= k) break; } return out; }
+const pySame = p => String(p || "").toLowerCase().normalize("NFC").replace(/[\s'’·\-]/g, "");
+function distract(w, pool, field, k){ const seen = new Set([w[field]]); const out = []; const wp = pySame(w.p); for (const x of shuffle(pool)){ if (!x[field] || seen.has(x[field])) continue; if (field === "h" && wp && pySame(x.p) === wp) continue; /* 他们/她们 tāmen sound the same: never a wrong option */ seen.add(x[field]); out.push(x[field]); if (out.length >= k) break; } return out; }
 const mkOpts = (right, wrongs) => shuffle([{v: right, ok: true}, ...wrongs.map(v => ({v, ok: false}))]);
 function makeQ(t, w, pool){
   if (t === "pinyin" && !w.p) t = "quiz";
@@ -7630,6 +7631,7 @@ function makeQ(t, w, pool){
 }
 function genQ(t, w, pool){
   const h = coreH(w.h);
+  { const wp = pySame(w.p); if (wp) pool = pool.filter(x => pySame(x.p) !== wp || coreH(x.h) === h); } // homophones (他们/她们) are never offered as a wrong option
   if (t === "usage"){
     const ex = shuffle(exWith(w))[0]; if (!ex) return null;
     const others = shuffle(pool.filter(x => coreH(x.h) !== h && !ex.zh.includes(coreH(x.h)))).map(x => ({x, e: exWith(x).find(e => !e.zh.includes(h))})).filter(o => o.e).slice(0, 3);
