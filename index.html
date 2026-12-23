@@ -5211,9 +5211,10 @@ function hwMatPicker(e){
     </div></details>`;
 }
 // ---- platform tasks inside a homework: cards, any exercise from «Вправи», grammar (read / topic exercises / drill)
-const HW_KINDS = {text: "Текст: прочитати й відповісти на питання", cards: "Картки (повторити слова)", ex: "Вправа з вкладки «Вправи»", gread: "Граматика: прочитати тему", gex: "Граматика: вправи теми", gdrill: "Граматика: тренування"};
-const HW_KIND_SHORT = {text: "Текст", cards: "Картки", ex: "Вправа", gread: "Граматика: прочитати", gex: "Граматика: вправи", gdrill: "Граматика: тренування"};
-const HW_KIND_GLYPH = {text: "阅", cards: "卡", ex: "练", gread: "读", gex: "语", gdrill: "练"};
+const HW_KINDS = {text: "Текст: прочитати й відповісти на питання", cards: "Картки (повторити слова)", ex: "Вправа з вкладки «Вправи»", gread: "Граматика: прочитати тему", gex: "Граматика: вправи теми", gdrill: "Граматика: тренування", kj: "Кандзі: урок або вправа"};
+const HW_KIND_SHORT = {text: "Текст", cards: "Картки", ex: "Вправа", gread: "Граматика: прочитати", gex: "Граматика: вправи", gdrill: "Граматика: тренування", kj: "Кандзі"};
+const HW_KIND_GLYPH = {text: "阅", cards: "卡", ex: "练", gread: "读", gex: "语", gdrill: "练", kj: "漢"};
+const hwKindOk = v => v !== "kj" || LANG_CUR === "ja"; // kanji lessons exist only in Japanese
 const hwGames = () => GAMES.filter(g => g.id !== "duel" && (!g.zh || hwOkLang(LANG_CUR)));
 // old homework kept one lesson + one grammar topic; they are shown as tasks too
 function hwTasks(h){
@@ -5231,10 +5232,11 @@ function hwSrcLabel(src){
 function hwTaskLabel(t){
   if (t.k === "cards") return "Картки · " + hwSrcLabel(t.src);
   if (t.k === "ex") return gameOf(t.type).name + (t.type === "mistakes" ? "" : " · " + hwSrcLabel(t.src));
+  if (t.k === "kj"){ const m = KJ_QM.find(q => q[0] === t.type); return `Кандзі ${t.src || ""} · ${t.lt || "урок"} · ${m ? m[2] : "вивчити кандзі уроку"}`; }
   if (t.k === "text"){ const x = txById(t.g); return "Текст: " + (x ? `${x.zh} — ${x.uk}` : "текст"); }
   const g = S.grammar[t.g]; return {gread: "Прочитати тему", gex: "Вправи теми", gdrill: "Тренування"}[t.k] + ": " + (g ? g.title : "тема");
 }
-const hwTaskGlyph = t => t.k === "text" ? "阅" : t.k === "ex" ? gameOf(t.type).glyph : t.k === "cards" ? "卡" : t.k === "gread" ? "读" : "语";
+const hwTaskGlyph = t => t.k === "kj" ? "漢" : t.k === "text" ? "阅" : t.k === "ex" ? gameOf(t.type).glyph : t.k === "cards" ? "卡" : t.k === "gread" ? "读" : "语";
 function hwSrcWordIds(src){
   src = String(src || ""); if (src === "bank" || src === "level") return null;
   if (src.startsWith("cv:")) return (S.cvocab[src.slice(3)]?.words || []).map(w => w && w.id).filter(Boolean);
@@ -5507,13 +5509,16 @@ function hwTaskBuilder(e){
   const lessons = lessonsSorted().filter(l => !l.hidden && lvLang(l.hsk) === LANG_CUR && (!lv.length || lv.some(x => lvIdx(l.hsk) <= lvIdx(x))));
   const gram = grammarSorted().filter(g => !g.hidden && lvLang(g.hsk) === LANG_CUR && (!lv.length || lv.some(x => lvIdx(g.hsk) <= lvIdx(x))));
   const cvs = cls.flatMap(id => cvOf(id).map(d => ({d, c: S.classes[id]})));
-  const k = e.addKind || "text";
+  const k = hwKindOk(e.addKind) && e.addKind || "text";
   const txs = TEXTS.filter(x => lvLang(x.hsk) === LANG_CUR && (!lv.length || lv.some(h => lvIdx(x.hsk) <= lvIdx(h))));
   const srcSel = `<div class="field"><label for="hwk-src">Слова</label><select class="input" id="hwk-src">
       <optgroup label="Лексика з уроків">${cvs.length ? cvs.map(({d, c}) => `<option value="cv:${esc(d.id)}">${esc(c?.name || "")} · ${esc(d.title || "Заняття")}${d.date ? " · " + fmtDate(d.date) : ""}</option>`).join("") : `<option value="" disabled>${cls.length ? "у цих груп ще немає лексики з уроків" : "спершу оберіть, кому задати"}</option>`}</optgroup>
       <optgroup label="Лексика за рівнями (уроки HSK)">${lessons.map(l => `<option value="${esc(l.id)}">${esc(l.hsk)} · ${esc(l.title || l.id)}</option>`).join("")}</optgroup>
       <optgroup label="Інше"><option value="level">Увесь поточний рівень учня</option><option value="bank">Банка слів учня</option></optgroup></select></div>`;
-  const add = k === "cards" ? srcSel
+  const kjSel = () => { const groups = KJ_LV.map(lv => { const d = kjLoad(lv); return d ? `<optgroup label="${lv}">${d.lessons.map(l => `<option value="${lv}|${esc(l.id)}">${lv} · ${esc(kjL("урок", "lesson"))} ${esc(kjRef(l))}: ${esc(l.k.map(x => x.c).join("").slice(0, 14))}</option>`).join("")}</optgroup>` : `<optgroup label="${lv}"><option value="" disabled>${KJD[lv]?.err ? "не вдалося завантажити" : "завантаження…"}</option></optgroup>`; }).join("");
+    return `<div class="field"><label for="hwk-kj">Урок кандзі</label><select class="input" id="hwk-kj" lang="ja">${groups}</select></div>
+      <div class="field"><label for="hwk-kjm">Що зробити</label><select class="input" id="hwk-kjm"><option value="learn">漢 Вивчити кандзі уроку (картки, слова, текст)</option>${KJ_QM.map(q => `<option value="${q[0]}">${q[1]} Вправа: ${esc(q[2])} — ${esc(q[3])}</option>`).join("")}</select></div>`; };
+  const add = k === "kj" ? kjSel() : k === "cards" ? srcSel
     : k === "ex" ? `<div class="field"><label for="hwk-type">Вправа</label><select class="input" id="hwk-type">${hwGames().map(g => `<option value="${g.id}">${g.glyph} ${esc(g.name)}</option>`).join("")}</select></div>${srcSel}`
     : k === "text" ? `<div class="field"><label for="hwk-g">Текст</label><select class="input" id="hwk-g">${txs.map(x => `<option value="${esc(x.id)}">${esc(x.hsk)} · ${esc(x.zh)} — ${esc(x.uk)}</option>`).join("")}</select></div>`
     : `<div class="field"><label for="hwk-g">Тема граматики</label><select class="input" id="hwk-g">${gram.map(g => `<option value="${esc(g.id)}">${esc(g.hsk)} · ${esc(g.title)}</option>`).join("")}</select></div>`;
@@ -5521,7 +5526,7 @@ function hwTaskBuilder(e){
     <span class="hint">Учень відкриває кожне одним натиском, а ви бачите результат: скільки слів повторено, скільки правильних відповідей.</span>
     ${e.tasks.length ? `<div class="hwtasks" style="margin:8px 0">${e.tasks.map((t, i) => `<span class="hwtask static"><span class="han tg" aria-hidden="true">${hwTaskGlyph(t)}</span><span class="tl">${esc(hwTaskLabel(t))}</span><button class="link small" type="button" data-act="hwTaskDel" data-arg="${i}" aria-label="Прибрати">✕</button></span>`).join("")}</div>` : ""}
     <div class="small" style="margin-top:6px"><b>Що додати:</b></div>
-    <div class="hwkinds" role="group" aria-label="Що додати">${Object.entries(HW_KINDS).map(([v, n]) => `<button type="button" class="chip ${v === k ? "on" : ""}" aria-pressed="${v === k}" data-act="hwKind" data-arg="${v}"><span class="han">${HW_KIND_GLYPH[v]}</span> ${HW_KIND_SHORT[v]}</button>`).join("")}</div>
+    <div class="hwkinds" role="group" aria-label="Що додати">${Object.entries(HW_KINDS).filter(([v]) => hwKindOk(v)).map(([v, n]) => `<button type="button" class="chip ${v === k ? "on" : ""}" aria-pressed="${v === k}" data-act="hwKind" data-arg="${v}"><span class="han">${HW_KIND_GLYPH[v]}</span> ${HW_KIND_SHORT[v]}</button>`).join("")}</div>
     <input type="hidden" id="hwk-kind" value="${k}">
     <div class="hwadd">${add}<button class="btn" type="button" data-act="hwTaskAdd">+ Додати</button></div>
   </fieldset>`;
@@ -6096,7 +6101,8 @@ const kjRec = c => (kjMine() && S.me.kjl?.[c]) || [0, 0];
 const kjKnown = c => { const [o, b] = kjRec(c); return o >= 3 && o >= b * 2; };
 function kjLevels(){
   const ctx = currentCtx(); if (staffUI() || ctx.preview) return KJ_LV;
-  const lv = ctx.levels.filter(x => KJ_LV.includes(x)); return lv.length ? lv : ["N5"];
+  const hv = S.hwRun?.k === "kj" ? S.hwRun.src : "";
+  const lv = KJ_LV.filter(x => ctx.levels.includes(x) || x === hv); return lv.length ? lv : ["N5"];
 }
 function kanjiView(){
   const st = kjState(), lvs = kjLevels(), ctx = currentCtx();
@@ -6216,6 +6222,7 @@ function kjAnswer(k){
     if (ok){ me.exOk = (me.exOk || 0) + 1; if (onceToday(me, "kj:" + q.mode + ":" + x.key)){ me.cor = (me.cor || 0) + 1; addPoints(me, PTS.correct, "e"); logAdd(me, "c", 1); } }
     if (q.i === q.qs.length - 1){ const key = (q.scope === "lv" ? "lv:" : (q.lid || "") + ":") + q.mode, b = me.kjx = me.kjx || {}; b[key] = Math.max(b[key] || 0, q.ok); me.exDone = (me.exDone || 0) + 1; xmAdd(me, "kanji"); }
     saveMe(); }
+  if (q.i === q.qs.length - 1 && q.scope !== "lv" && S.hwRun?.k === "kj" && S.hwRun.type === q.mode && S.hwRun.g === q.lid) hwRecord(S.hwRun.hw, S.hwRun.tid, {ok: q.ok, n: q.qs.length});
   if (x.w) speak(x.w.k); else if (q.mode === "on" || q.mode === "kun") speak(x.opts[x.a]);
   render();
 }
@@ -6784,7 +6791,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-22-v1";
+const BUILD = "2026-12-23-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -8937,15 +8944,20 @@ const ACT = {
   txRetry(){ if (S.txt) S.txt = txState(S.txt.id); render(); },
   hwRun(arg){
     const [hid, tid] = String(arg).split("|"), h = S.hw?.[hid], t = h && hwTasks(h).find(x => x.id === tid); if (!t) return;
-    S.hwRun = {hw: hid, tid, k: t.k, type: t.type, src: t.src}; S.gram = null; S.gdrill = null;
-    if (t.k === "cards"){ S.mode = "vocab"; S.view = {tab: "cards"}; startDeck(t.src === "level" ? "all" : t.src); if (!S.cards?.queue?.length) toast("У цьому наборі поки немає слів"); render(); window.scrollTo(0, 0); }
+    S.hwRun = {hw: hid, tid, k: t.k, type: t.type, src: t.src, g: t.g}; S.gram = null; S.gdrill = null;
+    if (t.k === "kj"){ S.mode = "kanji"; S.view = {tab: "dash"}; const st = kjState(); st.lv = t.src; st.lid = t.g; st.sec = "learn"; st.quiz = null;
+      const go = () => { if (S.hwRun?.tid !== tid || S.mode !== "kanji") return; const d = KJD[t.src]?.data; if (!d?.lessons.some(l => l.id === t.g)){ toast("Цей урок кандзі не знайдено"); render(); return; }
+        if (t.type && t.type !== "learn") kjStart(t.type); else { hwRecord(hid, tid, {read: 1}); render(); } window.scrollTo(0, 0); };
+      if (kjLoad(t.src)) go(); else { let n = 0; const iv = setInterval(() => { if (KJD[t.src]?.data || KJD[t.src]?.err || ++n > 150){ clearInterval(iv); go(); } }, 100); }
+      render(); window.scrollTo(0, 0); }
+    else if (t.k === "cards"){ S.mode = "vocab"; S.view = {tab: "cards"}; startDeck(t.src === "level" ? "all" : t.src); if (!S.cards?.queue?.length) toast("У цьому наборі поки немає слів"); render(); window.scrollTo(0, 0); }
     else if (t.k === "ex"){ S.mode = "vocab"; S.view = {tab: "ex"}; const ctx = currentCtx(); S.ex = {key: ctx.key, src: t.src || "level", running: false}; startEx(t.type); render(); window.scrollTo(0, 0); }
     else if (t.k === "text"){ S.mode = "texts"; S.view = {tab: "dash"}; S.txt = txState(t.g); render(); window.scrollTo(0, 0); }
     else { S.mode = "grammar"; S.view = {tab: "dash"};
       if (t.k === "gdrill"){ S.gmode = "drill"; dStart("T|" + t.g); }
       else { openGram(t.g); if (t.k === "gread") hwRecord(hid, tid, {read: 1}); if (t.k === "gex") setTimeout(() => document.querySelector(".gex")?.scrollIntoView({behavior: "smooth", block: "start"}), 120); } }
   },
-  hwBackStu(){ const id = S.hwRun?.hw; S.hwRun = null; S.mode = "vocab"; S.gram = null; S.txt = null; S.gdrill = null; S.cards = null; if (S.ex) S.ex.running = false; clearInterval(S.exTimer); S.view = {tab: "hw"}; S.hwOpen = id || null; render(); setTimeout(() => document.getElementById("hw-" + id)?.scrollIntoView({block: "start"}), 60); },
+  hwBackStu(){ const id = S.hwRun?.hw; S.hwRun = null; S.mode = "vocab"; S.gram = null; S.txt = null; S.gdrill = null; S.cards = null; if (S.kj) S.kj.quiz = null; if (S.ex) S.ex.running = false; clearInterval(S.exTimer); S.view = {tab: "hw"}; S.hwOpen = id || null; render(); setTimeout(() => document.getElementById("hw-" + id)?.scrollIntoView({block: "start"}), 60); },
   hwKind(k){ const f = document.querySelector('[data-form="hwSave"]'); if (f && S.hwEdit){ S.hwEdit = hwRead(f); S.hwEdit.addKind = k; render(); } },
   hwTaskAdd(){
     const f = document.querySelector('[data-form="hwSave"]'); if (!f || !S.hwEdit) return; S.hwEdit = hwRead(f);
@@ -8953,6 +8965,8 @@ const ACT = {
     const t = {id: rid("t"), k};
     if (k === "cards" || k === "ex"){ t.src = v("hwk-src"); if (!t.src){ toast("Оберіть слова"); return; } }
     if (k === "ex"){ t.type = v("hwk-type"); if (!t.type) return; }
+    if (k === "kj"){ const [lv, lid] = v("hwk-kj").split("|"), l = KJD[lv]?.data?.lessons.find(x => x.id === lid); if (!l){ toast("Оберіть урок кандзі"); return; }
+      t.src = lv; t.g = lid; t.type = v("hwk-kjm") || "learn"; t.lt = `${kjL("урок", "lesson")} ${kjRef(l)} (${l.k.map(x => x.c).join("").slice(0, 8)})`; }
     if (k.startsWith("g") || k === "text"){ t.g = v("hwk-g"); if (!t.g){ toast(k === "text" ? "Оберіть текст" : "Оберіть тему"); return; } }
     if (S.hwEdit.tasks.some(x => x.k === t.k && x.src === t.src && x.type === t.type && x.g === t.g)){ toast("Це завдання вже додано"); return; }
     if (S.hwEdit.tasks.length >= 15){ toast("Не більше 15 завдань в одному ДЗ"); return; }
@@ -9270,7 +9284,7 @@ Object.assign(FORM, {
     let ph = {photos: old?.photos || [], added: []};
     if (phApi()){ const btn = f.querySelector("button[type=submit]"); if (btn){ btn.disabled = true; if (phPend(pk).length) btn.textContent = "Завантажую…"; } if (fPend(pk).length) btn && (btn.textContent = "Завантажую…"); ph = await phCommit(pk, `${id}/task/t`); if (ph){ const fr = await fCommit(pk, `${id}/task/t`, old?.files || e.files || []); if (!fr){ if (ph.added.length) phApi().rm(ph.added).catch(() => {}); ph = null; } else { ph.files = fr.files; ph.added = [...ph.added, ...fr.added]; } } if (btn){ btn.disabled = false; btn.textContent = e.id ? "Зберегти" : "Задати ДЗ"; } if (!ph) return; }
     const tid = staffTid() || S.classes[e.classIds[0]]?.teacherId || S.classes[S.students[e.sids[0]]?.classId]?.teacherId || "";
-    const body = {title: e.title, classIds: e.classIds, sids: e.sids, date: e.date, due: e.due, text: e.text, pages: e.pages, links: e.links, lessonId: "", gramId: "", tasks: (e.tasks || []).map(t => ({id: String(t.id), k: t.k, ...(t.src ? {src: String(t.src)} : {}), ...(t.type ? {type: String(t.type)} : {}), ...(t.g ? {g: String(t.g)} : {})})), answer: e.answer, hidden: e.hidden, photos: ph.photos, files: ph.files || (old?.files || []).filter(f => !phDrop(pk).has(f.p)), ...(old?.filesGone && !(ph.files || []).length ? {filesGone: true} : {}),
+    const body = {title: e.title, classIds: e.classIds, sids: e.sids, date: e.date, due: e.due, text: e.text, pages: e.pages, links: e.links, lessonId: "", gramId: "", tasks: (e.tasks || []).map(t => ({id: String(t.id), k: t.k, ...(t.src ? {src: String(t.src)} : {}), ...(t.type ? {type: String(t.type)} : {}), ...(t.g ? {g: String(t.g)} : {}), ...(t.lt ? {lt: String(t.lt).slice(0, 80)} : {})})), answer: e.answer, hidden: e.hidden, photos: ph.photos, files: ph.files || (old?.files || []).filter(f => !phDrop(pk).has(f.p)), ...(old?.filesGone && !(ph.files || []).length ? {filesGone: true} : {}),
       teacherId: old?.teacherId || tid, createdBy: old?.createdBy || S.uid || "", createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()};
     if (await dbSet("homework/" + id, body, e.id ? "Збережено" : "ДЗ задано")){ tdClear(); S.hw = {...(S.hw || {}), [id]: {...body, id}}; phDone(pk); S.hwEdit = null; S.hwNewId = null; S.hwSel = id; render(); window.scrollTo(0, 0); }
     else if (ph.added.length) phApi().rm(ph.added).catch(() => {});
