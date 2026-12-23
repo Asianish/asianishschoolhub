@@ -646,6 +646,10 @@ body.sp-ja .tab.special::before{content:"缶 "}
 .note.hwchelp{display:block}.hwchelp summary{cursor:pointer;font-weight:600}.hwchelp ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}
 .hwcitem,.hwcdebt{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}.hwcitem{padding:12px 14px}.hwcdebt{padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:rgba(255,255,255,.55)}
 .hwcwho{display:flex;flex-direction:column;min-width:160px}.hwcwhat{display:flex;flex-direction:column;gap:4px;flex:1 1 240px;min-width:0}.hwcitem>.btn,.hwcdebt>.btn{margin-left:auto}
+@media (max-width:600px){section .hwfhead{flex-wrap:wrap}section .hwfhead>.stack{flex:1 1 calc(100% - 60px);min-width:0}section .hwfhead>.row{flex:1 1 100% !important;justify-content:flex-start;padding-left:40px;box-sizing:border-box}.hwtfolder{padding:8px 10px}.hwtfolder .hwfolder{padding:10px}}
+.hwfsub{margin:6px 2px 0}.hwfsub .small{font-weight:600;letter-spacing:.02em}
+.hwtfolder{padding:10px 14px}.hwtfolder.open{border-color:var(--gold)}.hwtfolder .hwfolder{box-shadow:none;background:rgba(255,255,255,.6)}
+.hwlang{gap:12px;flex-wrap:wrap}.hwlhead{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px}.hwlhead h3{margin:0}.hwlhead .chev{color:var(--gold-ink)}.hwlhead:focus-visible{outline:2px solid var(--gold);border-radius:8px}
 .wlles>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .wlles>summary::-webkit-details-marker{display:none}
 .wlles>summary .t::before{content:"▸";display:inline-block;margin-right:8px;color:var(--gold-ink);transition:transform .15s}
@@ -5035,12 +5039,49 @@ function hwItem(h, classId){
 }
 // homework of one class (group or individual student): set to the whole class or to some of its students
 const hwOfClass = (list, cid) => list.filter(h => (h.classIds || []).includes(cid) || (h.sids || []).some(id => S.students[id]?.classId === cid));
+// ---- folders: language (administrator) → teacher → group / individual student → homework
+const hwFOpen = (k, def) => S.hwFolders?.[k] ?? def;
+const hwStuNames = c => { const ns = Object.values(S.students).filter(st => st.classId === c.id).map(dispName).sort((a, b) => a.localeCompare(b, "uk")); return ns; };
+function hwClassFolder(c, list, def){
+  const items = hwOfClass(list, c.id), wait = items.reduce((a, h) => a + hwStats(h, c.id).wait, 0), k = "c:" + c.id, open = hwFOpen(k, def);
+  const names = hwStuNames(c), solo = c.kind === "individual";
+  const who = solo ? (names[0] ? "" : "учень ще не увійшов") : names.length ? `${names.length} ${plural(names.length, "учень", "учні", "учнів")}: ${names.slice(0, 6).join(", ")}${names.length > 6 ? "…" : ""}` : "учні ще не увійшли";
+  const more = S.hwMore?.[c.id], shown = more ? items : items.slice(0, 6);
+  return `<section class="panel hwfolder"><button class="hwfhead" data-act="hwFolder" data-arg="${esc(k)}|${def ? 1 : 0}" aria-expanded="${open}">
+      <span class="han hwfic" aria-hidden="true">${solo ? "个" : "班"}</span>
+      <span class="stack" style="gap:2px;min-width:0;text-align:left"><b>${esc(c.name)}</b><span class="small muted">${solo ? "Індивідуально" : "Група"} · ${esc(lvName(c.course || HSK[0]))}${c.schedule ? " · " + esc(c.schedule) : ""}</span>${who ? `<span class="small muted koraw">${esc(who)}</span>` : ""}</span>
+      <span class="row" style="gap:6px;flex:none">${wait ? `<span class="pill gold">чекає перевірки: ${wait}</span>` : ""}<span class="pill soft num">${items.length} ДЗ</span><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span></span></button>
+    ${open ? `<div class="stack" style="gap:8px;margin-top:10px">${items.length ? shown.map(h => hwItem(h, c.id)).join("") : `<p class="small muted" style="margin:0">Ще не задано жодного ДЗ.</p>`}
+      ${items.length > shown.length ? `<button class="btn sm ghost" data-act="hwMore" data-arg="${esc(c.id)}" style="align-self:flex-start">Показати старіші ДЗ (${items.length - shown.length})</button>` : more && items.length > 6 ? `<button class="btn sm ghost" data-act="hwMore" data-arg="${esc(c.id)}" style="align-self:flex-start">Сховати старіші</button>` : ""}
+      ${S.role === "admin" && allL() ? "" : `<button class="btn sm" data-act="hwNew" data-arg="${esc(c.id)}" style="align-self:flex-start">+ ДЗ для «${esc(c.name)}»</button>`}</div>` : ""}</section>`;
+}
+function hwClassFolders(cls, list){
+  const groups = cls.filter(c => c.kind !== "individual"), solos = cls.filter(c => c.kind === "individual"), def = cls.length <= 3;
+  return `${groups.length ? `<div class="hwfsub"><span class="small muted">Групи · ${groups.length}</span></div><div class="stack" style="gap:8px">${groups.map(c => hwClassFolder(c, list, def)).join("")}</div>` : ""}
+    ${solos.length ? `<div class="hwfsub"><span class="small muted">Індивідуальні учні · ${solos.length}</span></div><div class="stack" style="gap:8px">${solos.map(c => hwClassFolder(c, list, def)).join("")}</div>` : ""}`;
+}
+// the administrator: a folder per teacher, with that teacher's groups and individual students inside
+function hwTeacherFolders(list, lang){
+  const cls = Object.values(S.classes).filter(c => clsLang(c) === lang).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(b.name, "uk"));
+  const tids = [...new Set(cls.map(c => c.teacherId || ""))];
+  const ts = tids.map(tid => ({tid, t: S.teachers[tid], cls: cls.filter(c => (c.teacherId || "") === tid)})).sort((a, b) => !a.t - !b.t || String(a.t?.name || "").localeCompare(String(b.t?.name || ""), "uk"));
+  const out = ts.map(({tid, t, cls: tc}) => { const items = list.filter(h => tc.some(c => hwOfClass([h], c.id).length)), wait = tc.reduce((n, c) => n + hwOfClass(list, c.id).reduce((a, h) => a + hwStats(h, c.id).wait, 0), 0);
+      const k = "t:" + (tid || "-") + ":" + lang, open = hwFOpen(k, false), nG = tc.filter(c => c.kind !== "individual").length, nI = tc.length - nG;
+      return `<section class="panel hwtfolder${open ? " open" : ""}"><button class="hwfhead" data-act="hwFolder" data-arg="${esc(k)}|0" aria-expanded="${open}">
+          <span class="han hwfic" aria-hidden="true">师</span>
+          <span class="stack" style="gap:2px;min-width:0;text-align:left"><b class="koraw">${esc(t?.name || "Без викладача")}</b><span class="small muted">${nG ? `${nG} ${plural(nG, "група", "групи", "груп")}` : ""}${nG && nI ? " · " : ""}${nI ? `${nI} ${plural(nI, "індивідуальний учень", "індивідуальні учні", "індивідуальних учнів")}` : ""}</span></span>
+          <span class="row" style="gap:6px;flex:none">${wait ? `<span class="pill gold">чекає перевірки: ${wait}</span>` : ""}<span class="pill soft num">${items.length} ДЗ</span><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span></span></button>
+        ${open ? `<div class="stack" style="gap:8px;margin-top:10px">${tid ? `<div class="row" style="gap:8px"><button class="btn sm" data-act="openTeacher" data-arg="${esc(tid)}">Кабінет викладача</button></div>` : ""}${hwClassFolders(tc, list)}</div>` : ""}</section>`; }).join("");
+  const orphan = list.filter(h => !cls.some(c => hwOfClass([h], c.id).length));
+  return out + (orphan.length ? `<div class="hwfsub"><span class="small muted">Без групи · ${orphan.length}</span></div><div class="stack" style="gap:8px">${orphan.map(h => hwItem(h, "")).join("")}</div>` : "");
+}
 function hwListAll(){
   const list = hwVisibleForStaff("");
   const secs = ["zh", "ko", "ja"].map(l => { const L = list.filter(h => hwLang(h) === l); if (!L.length) return "";
-    return `<section class="stack" style="gap:10px"><div class="sh"><h3>${SPACES[l].seal} ${SPACES[l].name}</h3><span class="small muted num">${L.length} ДЗ</span><button class="btn sm" data-act="allOpen" data-arg="${l}:hw">+ Нове ДЗ у цій мові</button></div>
-      <div class="stack" style="gap:8px">${L.map(h => hwItem(h, "")).join("")}</div></section>`; }).join("");
-  return `<p class="small muted" style="margin:0">Усі ДЗ школи за мовами. Відкрийте ДЗ, щоб перевірити відповіді. Нове ДЗ задається всередині мови — кнопка «+ Нове ДЗ у цій мові».</p>
+    const k = "L:" + l, open = hwFOpen(k, true), wait = L.reduce((a, h) => a + hwStats(h).wait, 0);
+    return `<section class="stack" style="gap:10px"><div class="sh hwlang"><button class="hwlhead" data-act="hwFolder" data-arg="${k}|1" aria-expanded="${open}"><span class="chev" aria-hidden="true">${open ? "▾" : "▸"}</span><h3>${SPACES[l].seal} ${SPACES[l].name}</h3></button><span class="small muted num">${L.length} ДЗ${wait ? ` · чекає перевірки: ${wait}` : ""}</span><button class="btn sm" data-act="allOpen" data-arg="${l}:hw">+ Нове ДЗ у цій мові</button></div>
+      ${open ? `<div class="stack" style="gap:8px">${hwTeacherFolders(L, l)}</div>` : ""}</section>`; }).join("");
+  return `<p class="small muted" style="margin:0">Усі ДЗ школи: мова → викладач → група чи індивідуальний учень. Натисніть на папку, щоб розгорнути її, а на ДЗ — щоб перевірити відповіді. Нове ДЗ задається всередині мови — кнопка «+ Нове ДЗ у цій мові».</p>
     ${secs || emptyBox("作", "Ще немає домашніх завдань", "Задайте ДЗ всередині потрібної мови.")}
     ${secs ? "" : `<div class="row" style="gap:8px">${["zh", "ko", "ja"].map(l => `<button class="btn sm" data-act="allOpen" data-arg="${l}:hw">${SPACES[l].seal} ${SPACES[l].name}</button>`).join("")}</div>`}`;
 }
@@ -5051,20 +5092,12 @@ function hwListStaff(classId){
   const head = `<div class="spread"><span class="small muted">Учні відповідають текстом, фото або посиланням. Кожен учень бачить лише свої ДЗ.</span><button class="btn primary" data-act="hwNew" data-arg="${esc(classId || "")}">+ Нове ДЗ</button></div>`;
   if (!list.length) return head + emptyBox("作", "Ще немає домашніх завдань", "Натисніть «+ Нове ДЗ»: оберіть групу чи учня, напишіть завдання, сторінки підручника й посилання.");
   if (classId) return head + `<div class="stack" style="gap:10px">${list.map(h => hwItem(h, classId)).join("")}</div>`;
-  // folders: one per group and per individual student
-  const cls = classesSorted().filter(c => hwOfClass(list, c.id).length);
-  const groups = cls.filter(c => c.kind !== "individual"), solos = cls.filter(c => c.kind === "individual");
-  const open = S.hwFolders || {};
-  const folder = c => { const items = hwOfClass(list, c.id), wait = items.reduce((a, h) => a + hwStats(h, c.id).wait, 0), isOpen = open[c.id] ?? (cls.length <= 3);
-    return `<section class="panel hwfolder"><button class="hwfhead" data-act="hwFolder" data-arg="${esc(c.id)}" aria-expanded="${isOpen}">
-        <span class="han hwfic" aria-hidden="true">${c.kind === "individual" ? "个" : "班"}</span>
-        <span class="stack" style="gap:2px;min-width:0;text-align:left"><b>${esc(c.name)}</b><span class="small muted">${esc(lvName(c.course || HSK[0]))}${c.schedule ? " · " + esc(c.schedule) : ""}</span></span>
-        <span class="row" style="gap:6px;flex:none">${wait ? `<span class="pill gold">чекає перевірки: ${wait}</span>` : ""}<span class="pill soft num">${items.length} ДЗ</span><span class="chev" aria-hidden="true">${isOpen ? "▾" : "▸"}</span></span></button>
-      ${isOpen ? `<div class="stack" style="gap:8px;margin-top:10px">${items.map(h => hwItem(h, c.id)).join("")}<button class="btn sm" data-act="hwNew" data-arg="${esc(c.id)}" style="align-self:flex-start">+ ДЗ для «${esc(c.name)}»</button></div>` : ""}</section>`; };
+  // the administrator inside one language: folders per teacher; a teacher: her own groups and individual students
+  if (S.role === "admin" && !staffTid()) return head + `<p class="small muted" style="margin:0">Папки: викладач → група чи індивідуальний учень. Натисніть на папку, щоб розгорнути її.</p>` + hwTeacherFolders(list, LANG_CUR);
+  const cls = hwMyClasses().length ? classesSorted().filter(c => hwMyClasses().some(x => x.id === c.id)) : classesSorted().filter(c => hwOfClass(list, c.id).length);
   const orphan = list.filter(h => !cls.some(c => hwOfClass([h], c.id).length));
-  return head + `${groups.length ? `<div class="sh"><h3>Групи</h3><span class="small muted num">${groups.length}</span></div><div class="stack" style="gap:10px">${groups.map(folder).join("")}</div>` : ""}
-    ${solos.length ? `<div class="sh"><h3>Індивідуальні учні</h3><span class="small muted num">${solos.length}</span></div><div class="stack" style="gap:10px">${solos.map(folder).join("")}</div>` : ""}
-    ${orphan.length ? `<div class="sh"><h3>Без групи</h3></div><div class="stack" style="gap:10px">${orphan.map(h => hwItem(h, "")).join("")}</div>` : ""}`;
+  return head + `<p class="small muted" style="margin:0">Кожна група й кожен індивідуальний учень — окрема папка. Натисніть на папку, щоб побачити її ДЗ.</p>` + hwClassFolders(cls, list)
+    + (orphan.length ? `<div class="hwfsub"><span class="small muted">Без групи · ${orphan.length}</span></div><div class="stack" style="gap:10px">${orphan.map(h => hwItem(h, "")).join("")}</div>` : "");
 }
 // «Нещодавно видалені ДЗ»: 30 days to restore, then removed for good (with answers and files)
 const hwBinMine = h => S.role === "admin" || h.createdBy === S.uid || h.teacherId === staffTid() || (h.classIds || []).some(c => S.classes[c]?.teacherId === staffTid());
@@ -6825,7 +6858,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-23-v5";
+const BUILD = "2026-12-23-v6";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -9033,14 +9066,15 @@ const ACT = {
     S.hwEdit.tasks.push(t); S.hwEdit.addKind = k; render();
   },
   hwTaskDel(i){ const f = document.querySelector('[data-form="hwSave"]'); if (f && S.hwEdit) S.hwEdit = hwRead(f); S.hwEdit?.tasks.splice(Number(i), 1); render(); },
-  hwFolder(id){ S.hwFolders = S.hwFolders || {}; const cur = S.hwFolders[id] ?? (document.querySelectorAll(".hwfolder").length <= 3); S.hwFolders[id] = !cur; render(); },
+  hwFolder(arg){ const [k, def] = String(arg).split("|"); S.hwFolders = S.hwFolders || {}; S.hwFolders[k] = !(S.hwFolders[k] ?? def === "1"); render(); },
+  hwMore(cid){ S.hwMore = S.hwMore || {}; S.hwMore[cid] = !S.hwMore[cid]; render(); },
   hwToggle(id){ S.hwOpen = S.hwOpen === id ? null : id; render(); },
   hwGram(id){ S.mode = "grammar"; openGram(id); },
   hwNew(cid){ phReset("h|new"); const tid = cid ? S.classes[cid]?.teacherId : staffTid(); S.view = {name: "hw", tid: S.role === "admin" ? tid || S.view.tid : undefined}; S.hwSel = null;
     S.hwNewId = null; S.hwEdit = {id: null, title: "", classIds: cid ? [cid] : [], sids: [], date: today(), due: addDays(today(), 7), text: "", pages: "", links: [], lessonId: "", gramId: "", tasks: [], addKind: "text", answer: "text", hidden: false}; render(); window.scrollTo(0, 0); },
-  hwOpenT(id){ const h = S.hw?.[id]; if (!h) return; if (S.view.name !== "hw") S.view = {name: "hw", tid: S.role === "admin" ? (h.teacherId || S.view.tid) : undefined}; S.hwSel = id; S.hwEdit = null; S.hwFbEdit = null; S.hwFrom = null; S.hwFocus = null; render(); window.scrollTo(0, 0); },
+  hwOpenT(id){ const h = S.hw?.[id]; if (!h) return; if (S.view.name !== "hw") S.view = {name: "hw", tid: S.role === "admin" ? (h.teacherId || S.view.tid) : undefined}; if (!S.hwSel && !S.hwEdit) S.hwListY = window.scrollY; S.hwSel = id; S.hwEdit = null; S.hwFbEdit = null; S.hwFrom = null; S.hwFocus = null; render(); window.scrollTo(0, 0); },
   hwBack(){ if (S.hwEdit) tdClear(); if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); const fr = !S.hwEdit && S.hwFrom; S.hwSel = null; S.hwEdit = null; S.hwFbEdit = null; S.hwFocus = null;
-    if (fr){ S.hwFrom = null; S.view = fr.view; render(); setTimeout(() => window.scrollTo(0, fr.y || 0), 30); return; } render(); },
+    if (fr){ S.hwFrom = null; S.view = fr.view; render(); setTimeout(() => window.scrollTo(0, fr.y || 0), 30); return; } const y = S.hwListY || 0; S.hwListY = 0; render(); setTimeout(() => window.scrollTo(0, y), 30); },
   hwcOpen(arg){ const [hid, sid, fb] = String(arg).split("|"), h = S.hw?.[hid]; if (!h) return;
     S.hwFrom = {view: {...S.view}, y: window.scrollY}; S.view = {name: "hw", tid: S.role === "admin" ? (h.teacherId || S.view.tid) : undefined};
     S.hwSel = hid; S.hwEdit = null; S.hwFocus = sid || null; S.hwFbEdit = fb && sid ? sid : null; render(); window.scrollTo(0, 0);
