@@ -1092,9 +1092,45 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
     const {data, error} = await sb.from(t).select("id,data").eq("id", id).maybeSingle();
     if (error) throw err(error); return data;
   }
-  function watch(t){
+  // ---- students for a student: everyone's profiles come «light» (no per-word progress — the bulk of the data) from the
+  // students_lite view, only her own profile in full; live updates only for her own row, the others refresh every few minutes.
+  // Staff always get full profiles. Without the view (SQL not run yet) everything works the old way.
+  async function pagedRows(src){
+    const out = new Map();
+    for (let from = 0; ; from += 1000){
+      const {data, error} = await sb.from(src).select("id,data").order("id").range(from, from + 999);
+      if (error) throw err(error);
+      data.forEach(r => out.set(r.id, r.data));
+      if (data.length < 1000) break;
+    }
+    return out;
+  }
+  async function liteRows(c){
+    const [rows, own] = await Promise.all([pagedRows("students_lite"), fetchRow("students", c.lite)]);
+    if (own) rows.set(own.id, own.data); else rows.delete(c.lite);
+    return rows;
+  }
+  function watch(t, opt){
     if (cache[t]) return cache[t];
-    const c = cache[t] = {rows: new Map(), ls: new Set(), ready: false, error: null, timer: 0};
+    const c = cache[t] = {rows: new Map(), ls: new Set(), ready: false, error: null, timer: 0, lite: t === "students" && opt?.lite ? String(opt.lite) : ""};
+    if (c.lite){
+      const sub = () => sb.channel("tbl-" + t + "-me").on("postgres_changes", {event: "*", schema: "public", table: t, filter: "id=eq." + c.lite}, async p => {
+        try { if (p.eventType === "DELETE") c.rows.delete(c.lite); else if (p.new?.data && typeof p.new.data === "object" && !(p.errors && p.errors.length)) c.rows.set(c.lite, p.new.data); else { const row = await fetchRow(t, c.lite); if (row) c.rows.set(row.id, row.data); else c.rows.delete(c.lite); } if (c.ready) emit(c); } catch(e){}
+      }).subscribe();
+      const refresh = async () => { if (!c.lite || c.busy) return; c.busy = true; try { const rows = await liteRows(c); if (rows.size || !c.rows.size){ c.rows = rows; c.at = Date.now(); emit(c); } } catch(e){} c.busy = false; };
+      c.refresh = refresh;
+      (async () => {
+        try { c.rows = await liteRows(c); c.at = Date.now(); c.ready = true; c.fresh = true; c.ch = sub(); emit(c);
+          setInterval(() => { if (!document.hidden) refresh(); }, 4 * 60000);
+          document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (c.at || 0) > 2 * 60000) refresh(); });
+        } catch(e){ c.lite = ""; c.refresh = null; startFull(c, t); } // no students_lite view yet → the old way: full profiles of everyone
+      })();
+      return c;
+    }
+    startFull(c, t);
+    return c;
+  }
+  function startFull(c, t){
     c.ch = sb.channel("tbl-" + t).on("postgres_changes", {event: "*", schema: "public", table: t}, async p => {
       try {
         if (p.eventType === "DELETE"){ const id = p.old?.id; if (id != null) c.rows.delete(id); }
@@ -1127,11 +1163,11 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
         if (ck) IDB.put(ck, {at: Date.now(), rows: [...fresh]});
       } catch(e){ if (!c.ready){ c.error = e; c.ls.forEach(l => l.fail && l.fail(e)); } }
     })();
-    return c;
   }
   async function refetchAll(){
     for (const [t, c] of Object.entries(cache)){
       if (!c.ready) continue;
+      if (c.lite){ c.refresh && c.refresh(); continue; }
       try {
         const fresh = new Map();
         for (let from = 0; ; from += 1000){ const {data, error} = await sb.from(t).select("id,data").order("id").range(from, from + 999); if (error) throw error; data.forEach(r => fresh.set(r.id, r.data)); if (data.length < 1000) break; }
@@ -1144,11 +1180,11 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
   window.addEventListener("online", () => { if (offAt && Date.now() - offAt > 4000) setTimeout(refetchAll, 1500); offAt = 0; });
   const docSnap = (id, d) => ({id, exists: d !== undefined, data: () => clone(d)});
   const db = {
-    collection(t){
+    collection(t, opt){
       if (!TABLES.has(t)) throw err("bad collection " + t, "invalid");
       return {
         onSnapshot(cb, fail){
-          const c = watch(t), l = {fail, fire: () => cb({docs: [...c.rows].map(([id, d]) => docSnap(id, d)), size: c.rows.size})};
+          const c = watch(t, opt), l = {fail, fire: () => cb({docs: [...c.rows].map(([id, d]) => docSnap(id, d)), size: c.rows.size})};
           c.ls.add(l); if (c.ready) l.fire(); else if (c.error && fail) fail(c.error);
           return () => c.ls.delete(l);
         },
@@ -1851,7 +1887,8 @@ function bankWords(){ if (!S.me) return []; return [...(S.me.bank || []).map(wor
 const inBank = id => !!S.me && ((S.me.bank || []).includes(id) || isOwn(id));
 // teachers and the administrator always see the real name (with the nickname in brackets); students see the nickname the student chose
 const dispName = st => (S.isTeacher && !S.testAs && st.name ? st.name + (st.useAlias && st.alias && st.alias !== st.name ? ` (${st.alias})` : "") : (st.useAlias && st.alias ? st.alias : st.name)) || "Студент";
-const masteredAll = st => Object.entries(st.words || {}).filter(([id, w]) => isMast(w) && !isOwn(id)).length;
+// other students' profiles may come «light» (without per-word progress): then the database has already counted them (nmc)
+const masteredAll = st => st.words ? Object.entries(st.words).filter(([id, w]) => isMast(w) && !isOwn(id)).length : (st.nmc || 0);
 function streak(st){ const log = st.log || {}, fz = new Set(st.frz || []); let d = today(); if (!log[d]?.a) d = addDays(d, -1); let n = 0; while (log[d]?.a || fz.has(d)){ if (log[d]?.a) n++; d = addDays(d, -1); } return n; }
 function statsOf(st, lessons){
   const d = today(), ws = wordsOf(lessons); let mastered = 0, due = 0, learning = 0;
@@ -2052,7 +2089,7 @@ async function boot(){
   db.collection("classes").onSnapshot(q => { S.classes = {}; q.docs.forEach(d => S.classes[d.id] = {...d.data(), id: d.id}); S.loaded.classes = true; onData(); }, fail);
   db.collection("lessons").onSnapshot(q => { S.lessonsRaw = {}; q.docs.forEach(d => S.lessonsRaw[d.id] = {...d.data(), id: d.id}); locAll(true); S.loaded.lessons = true; onData(); }, fail);
   db.collection("grammar").onSnapshot(q => { S.grammarRaw = {}; q.docs.forEach(d => S.grammarRaw[d.id] = {...d.data(), id: d.id}); locAll(true); S.loaded.grammar = true; onData(); }, fail);
-  db.collection("students").onSnapshot(q => { S.stuRaw = {}; S.stuGone = new Set(); S.stuDel = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.deleted){ S.stuGone.add(d.id); if (x.name) S.stuDel[d.id] = x; } else S.stuRaw[d.id] = x; }); S.students = stuExpand(S.stuRaw); S.loaded.students = true; syncMe(); onData(); }, fail);
+  db.collection("students", S.isTeacher ? null : {lite: S.uid}).onSnapshot(q => { S.stuRaw = {}; S.stuGone = new Set(); S.stuDel = {}; q.docs.forEach(d => { const x = d.data(); if (x && x.deleted){ S.stuGone.add(d.id); if (x.name) S.stuDel[d.id] = x; } else S.stuRaw[d.id] = x; }); S.students = stuExpand(S.stuRaw); S.loaded.students = true; syncMe(); onData(); }, fail);
   // Homework: the database rules decide what each person receives (a student gets only tasks for her and her own answers).
   [["homework", "hw"], ["hwsub", "hwsub"], ["hwfb", "hwfb"]].forEach(([col, key]) => db.collection(col).onSnapshot(q => {
     S[key] = {}; if (key === "hw") S.hwBin = {};
@@ -6858,7 +6895,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-23-v7";
+const BUILD = "2026-12-23-v8";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
