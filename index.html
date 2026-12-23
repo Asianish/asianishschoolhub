@@ -643,7 +643,7 @@ body.sp-ja .tab.special::before{content:"缶 "}
 .wl .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .plgh{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}.plgh:focus-visible{outline:2px solid var(--gold)}.plgh h2{margin:0}.plgh .ar{color:var(--gold-ink);font-size:1.2rem;transition:transform .15s}.plgroup.open .plgh .ar{transform:rotate(90deg)}
 .hwcjump{all:unset;box-sizing:border-box;cursor:pointer}.hwcsum .hwcjump{display:flex;flex-direction:column;gap:4px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}.hwcjump:hover{border-color:var(--gold)}.hwcjump:focus-visible{outline:2px solid var(--gold)}
-.hwchelp summary{cursor:pointer;font-weight:600}.hwchelp ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}
+.note.hwchelp{display:block}.hwchelp summary{cursor:pointer;font-weight:600}.hwchelp ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}
 .hwcitem,.hwcdebt{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}.hwcitem{padding:12px 14px}.hwcdebt{padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:rgba(255,255,255,.55)}
 .hwcwho{display:flex;flex-direction:column;min-width:160px}.hwcwhat{display:flex;flex-direction:column;gap:4px;flex:1 1 240px;min-width:0}.hwcitem>.btn,.hwcdebt>.btn{margin-left:auto}
 .wlles>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
@@ -5454,7 +5454,7 @@ async function recStart(k){
 const vExt = t => /mp4|m4a|aac/.test(t) ? "m4a" : /ogg/.test(t) ? "ogg" : /mpeg|mp3/.test(t) ? "mp3" : "webm";
 const phCount = k => phSavedOf(k).filter(p => !phDrop(k).has(p)).length + phPend(k).length;
 document.addEventListener("click", e => { if (e.target?.matches?.("input[type=file]")) S.filePick = Date.now(); }, true);
-document.addEventListener("toggle", e => { if (e.target?.classList?.contains("cardrules")) S.cardRules = e.target.open; }, true);
+document.addEventListener("toggle", e => { const c = e.target?.classList; if (c?.contains("cardrules")) S.cardRules = e.target.open; if (c?.contains("hwchelp")) S.hwcHelp = e.target.open; if (c?.contains("wlles") && e.target.dataset.k) (S.wlOpen ||= {})[e.target.dataset.k] = e.target.open; if (c?.contains("wlex") && e.target.dataset.k) (S.wlEx ||= {})[e.target.dataset.k] = e.target.open; }, true);
 const filePickEnd = () => { if (!S.filePick) return; S.filePick = 0; setTimeout(() => { if (S.pendRender && !uiHeld()) onData(); }, 300); };
 document.addEventListener("change", e => { if (e.target?.matches?.("input[type=file]")) setTimeout(filePickEnd, 0); }, true);
 window.addEventListener("focus", () => { if (S.filePick) setTimeout(() => { if (S.filePick && Date.now() - S.filePick > 1500) filePickEnd(); }, 1500); });
@@ -6825,7 +6825,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-23-v4";
+const BUILD = "2026-12-23-v5";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7132,9 +7132,9 @@ function wordListView(){
     return `<div class="wli${known ? " known" : ""}"><div class="wlrow"><span class="h">${LANG_CUR === "ja" && w.k ? furiSegHtml(furiAlign(w.h, w.k) || [[w.h, null]]) : esc(w.h)}</span>
       <span class="m">${w.p ? `<span class="py">${esc(w.p)}</span>` : ""}<span class="uk">${esc(w.uk || "—")}</span></span>
       <span class="acts">${known ? `<span class="pill ok" title="Опановано">✓</span>` : ""}${speakBtn(sayW(w))}</span></div>
-      ${exs.length ? `<details class="wlex"><summary>Подивитися приклад${exs.length > 1 ? "и" : ""}</summary><div class="exlist">${exs.map(x => `<div class="exitem"><span class="zh">${esc(x.zh)}</span>${x.py ? `<span class="py">${esc(x.py)}</span>` : ""}<span class="tr">${esc(x.uk || "")}</span>${speakBtn(x.zh, "Озвучити приклад")}</div>`).join("")}</div></details>` : ""}</div>`; };
+      ${exs.length ? `<details class="wlex" data-k="${esc(w.id)}"${S.wlEx?.[w.id] ? " open" : ""}><summary>Подивитися приклад${exs.length > 1 ? "и" : ""}</summary><div class="exlist">${exs.map(x => `<div class="exitem"><span class="zh">${esc(x.zh)}</span>${x.py ? `<span class="py">${esc(x.py)}</span>` : ""}<span class="tr">${esc(x.uk || "")}</span>${speakBtn(x.zh, "Озвучити приклад")}</div>`).join("")}</div></details>` : ""}</div>`; };
   const body = ls.length ? ls.map((l, i) => { const ws = wordsOf([l]), kn = ws.filter(w => prog[w.id] && isMast(prog[w.id])).length;
-      return `<details class="panel wlles"${ls.length === 1 ? " open" : ""}><summary><span class="t"><b>${esc(l.title || "Урок")}</b>${l.sub ? ` <span class="muted">${esc(l.sub)}</span>` : ""}</span><span class="small muted">${ws.length} ${plural(ws.length, "слово", "слова", "слів")}${ctx.me ? ` · опановано ${kn}` : ""}</span></summary>
+      return `<details class="panel wlles" data-k="${esc(l.id)}"${(S.wlOpen?.[l.id] ?? ls.length === 1) ? " open" : ""}><summary><span class="t"><b>${esc(l.title || "Урок")}</b>${l.sub ? ` <span class="muted">${esc(l.sub)}</span>` : ""}</span><span class="small muted">${ws.length} ${plural(ws.length, "слово", "слова", "слів")}${ctx.me ? ` · опановано ${kn}` : ""}</span></summary>
         <div class="wlist">${ws.map(row).join("")}</div>
         <div class="row" style="margin-top:10px"><button class="btn sm primary" data-act="deckTab" data-arg="${esc(l.id)}">Картки цього уроку</button></div></details>`; }).join("")
     : emptyBox("词", "Слів " + lvName(ctx.level) + " поки немає", "Оберіть інший рівень.");
