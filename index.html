@@ -2304,7 +2304,7 @@ async function autoLinkTeachers(){
 }
 function onData(){
   for (const t of Object.values(S.teachers || {})) if (t && t.uid && S.students[t.uid]) delete S.students[t.uid];
-  if (S.phase === "loading" && Object.values(S.loaded).every(Boolean)){ S.phase = "ready"; render(); achInit(); setTimeout(autoLinkTeachers, 1500); return; }
+  if (S.phase === "loading" && Object.values(S.loaded).every(Boolean)){ S.phase = "ready"; render(); achInit(); setTimeout(autoLinkTeachers, 1500); try { festInit(); } catch(e){} return; }
   if (S.phase !== "ready") return;
   achInit();
   if (STICKY.has(currentStickyKey()) || S.modal || (S.ex && S.ex.running && !S.ex.finished) || tyBusy()) { renderWho(); return; }
@@ -6858,7 +6858,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-23-v6";
+const BUILD = "2026-12-23-v7";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7024,6 +7024,103 @@ function pluck(ac, midi, t, vol){
 }
 // Ranking welcome: a short brass-like fanfare and a burst of applause (all synthesised, no audio files)
 let _cheerAt = 0;
+
+// =====================================================================
+// NEW YEAR: falling snow, a snowball thrown on entering, and a music-box «Щедрик» (Leontovych, public domain)
+// played with Web Audio — no audio files. Each can be switched off; the choice is remembered on this device.
+// Shown only in the festive season (15 Dec – 14 Jan).
+// =====================================================================
+const FEST = {on: false, snow: null, raf: 0, ac: null, gain: null, timer: 0, playing: false};
+const festSeason = () => { const d = new Date(), m = d.getMonth() + 1, day = d.getDate(); return (m === 12 && day >= 15) || (m === 1 && day <= 14); };
+const festGet = (k, def) => { try { const v = localStorage.getItem("asianish.fest." + k); return v == null ? def : v === "1"; } catch(e){ return def; } };
+const festSet = (k, v) => { try { localStorage.setItem("asianish.fest." + k, v ? "1" : "0"); } catch(e){} };
+const festCalm = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch(e){ return false; } };
+function festInit(){
+  if (FEST.on || !festSeason()) return; FEST.on = true;
+  const css = document.createElement("style");
+  css.textContent = `#festsnow{position:fixed;inset:0;pointer-events:none;z-index:30}
+#festbar{position:fixed;left:12px;bottom:12px;z-index:60;display:flex;gap:6px;background:rgba(35,72,63,.92);border:1px solid #C9A15D;border-radius:999px;padding:5px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+#festbar button{all:unset;cursor:pointer;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:17px;color:#F8F5EF;position:relative}
+#festbar button[aria-pressed=false]{opacity:.45}#festbar button[aria-pressed=false]::after{content:"";position:absolute;width:22px;height:2px;background:#F8F5EF;transform:rotate(-45deg)}
+#festbar button:hover{background:rgba(201,161,93,.25)}#festbar button:focus-visible{outline:2px solid #C9A15D}
+.snowball{position:fixed;z-index:70;width:64px;height:64px;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 35% 30%,#fff 0 30%,#e9f1f5 55%,#b9cdd8 100%);box-shadow:inset -6px -8px 14px rgba(90,120,140,.35),0 10px 24px rgba(0,0,0,.18)}
+.splat{position:fixed;z-index:70;pointer-events:none;width:1px;height:1px}.splat i{position:absolute;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(180,200,215,.9)}
+.festhi{position:fixed;z-index:71;left:50%;top:42%;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;background:#F8F5EF;border:2px solid #C9A15D;color:#23483F;border-radius:20px;padding:16px 26px;font:600 1.25rem/1.3 inherit;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.22);transition:opacity .35s,transform .35s}
+.festhi.show{opacity:1;transform:translate(-50%,-50%) scale(1)}.festhi small{display:block;font-weight:500;font-size:.9rem;color:#2C2C2C;margin-top:4px}
+@media print{#festsnow,#festbar{display:none}}`;
+  document.head.appendChild(css);
+  const bar = document.createElement("div"); bar.id = "festbar"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "Новорічний настрій");
+  bar.innerHTML = `<button type="button" data-k="snow" title="Сніг" aria-label="Сніг">❄️</button><button type="button" data-k="music" title="Новорічна музика" aria-label="Новорічна музика">🎵</button><button type="button" data-k="ball" title="Кинути сніжку" aria-label="Кинути сніжку">⛄</button>`;
+  document.body.appendChild(bar);
+  const sync = () => { bar.querySelector('[data-k=snow]').setAttribute("aria-pressed", String(!!FEST.snow)); bar.querySelector('[data-k=music]').setAttribute("aria-pressed", String(FEST.playing || !!FEST.pend)); bar.querySelector('[data-k=ball]').removeAttribute("aria-pressed"); };
+  bar.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const k = b.dataset.k;
+    if (k === "snow"){ const on = !FEST.snow; festSet("snow", on); on ? snowStart() : snowStop(); }
+    if (k === "music"){ const on = !(FEST.playing || FEST.pend); FEST.pend = false; festSet("music", on); on ? musicStart() : musicStop(); }
+    if (k === "ball") snowball(false);
+    sync(); });
+  FEST.sync = sync;
+  if (festGet("snow", !festCalm())) snowStart();
+  // music can only start after a tap (browser rule): it begins with the first click anywhere, unless switched off
+  if (festGet("music", true)){ FEST.pend = true; const go = () => { FEST.pend = false; document.removeEventListener("pointerdown", go, true); document.removeEventListener("keydown", go, true); if (festGet("music", true) && !FEST.playing){ musicStart(); sync(); } }; document.addEventListener("pointerdown", go, true); document.addEventListener("keydown", go, true); }
+  sync();
+  // a snowball for everyone who is signed in — once per visit
+  const wait = setInterval(() => { if (S.me || S.role === "teacher" || S.role === "admin"){ clearInterval(wait); let done = false; try { done = sessionStorage.getItem("asianish.fest.ball") === "1"; sessionStorage.setItem("asianish.fest.ball", "1"); } catch(e){} if (!done) setTimeout(() => snowball(true), 900); } }, 800);
+}
+function snowStart(){
+  if (FEST.snow) return; const cv = document.createElement("canvas"); cv.id = "festsnow"; cv.setAttribute("aria-hidden", "true"); document.body.appendChild(cv);
+  const ctx = cv.getContext("2d"); let W = 0, H = 0, dpr = 1; const fit = () => { dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  fit(); addEventListener("resize", fit);
+  const N = Math.round(Math.min(110, Math.max(40, innerWidth / 12))), F = [];
+  for (let i = 0; i < N; i++) F.push({x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, v: .35 + Math.random() * .9, w: Math.random() * 6.28, a: .55 + Math.random() * .4});
+  let last = performance.now();
+  const step = t => { const dt = Math.min(50, t - last) / 16.7; last = t; ctx.clearRect(0, 0, W, H);
+    for (const f of F){ f.y += f.v * dt; f.w += .02 * dt; f.x += Math.sin(f.w) * .5 * dt; if (f.y > H + 5){ f.y = -5; f.x = Math.random() * W; } if (f.x > W + 5) f.x = -5; if (f.x < -5) f.x = W + 5;
+      ctx.beginPath(); ctx.fillStyle = `rgba(178,203,222,${f.a})`; ctx.shadowColor = "rgba(255,255,255,.9)"; ctx.shadowBlur = 4; ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); }
+    FEST.raf = requestAnimationFrame(step); };
+  FEST.snow = {cv, fit}; FEST.raf = requestAnimationFrame(step);
+}
+function snowStop(){ if (!FEST.snow) return; cancelAnimationFrame(FEST.raf); removeEventListener("resize", FEST.snow.fit); FEST.snow.cv.remove(); FEST.snow = null; }
+function snowball(greet){
+  const b = document.createElement("div"); b.className = "snowball"; document.body.appendChild(b);
+  const W = innerWidth, H = innerHeight, x0 = W + 40, y0 = H * .85, x1 = W * (.35 + Math.random() * .3), y1 = H * (.3 + Math.random() * .15), T = festCalm() ? 1 : 900, t0 = performance.now();
+  const fly = t => { const k = Math.min(1, (t - t0) / T), e = 1 - Math.pow(1 - k, 2), x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e - Math.sin(k * Math.PI) * H * .25, s = .5 + k * 1.3;
+    b.style.transform = `translate(${x - 32}px,${y - 32}px) scale(${s}) rotate(${k * 540}deg)`;
+    if (k < 1) return requestAnimationFrame(fly);
+    b.remove(); const sp = document.createElement("div"); sp.className = "splat"; sp.style.left = x1 + "px"; sp.style.top = y1 + "px";
+    const parts = []; for (let i = 0; i < 26; i++){ const p = document.createElement("i"), r = 4 + Math.random() * 12; p.style.width = p.style.height = r + "px"; p.style.left = p.style.top = -r / 2 + "px"; sp.appendChild(p); const ang = Math.random() * 6.283, d = 30 + Math.random() * 120; parts.push({p, dx: Math.cos(ang) * d, dy: Math.sin(ang) * d}); }
+    document.body.appendChild(sp); if (FEST.playing){ bell(1567.98, .12, .5); bell(2093, .08, .4, .05); }
+    const t1 = performance.now(); const burst = t => { const k = Math.min(1, (t - t1) / 700); for (const q of parts){ q.p.style.transform = `translate(${q.dx * k}px,${q.dy * k + k * k * 60}px)`; q.p.style.opacity = String(1 - k); } if (k < 1) requestAnimationFrame(burst); else sp.remove(); };
+    requestAnimationFrame(burst);
+    if (greet){ const n = (S.me?.name || S.teachers?.[staffTid?.()]?.name || "").split(" ")[0]; const hi = document.createElement("div"); hi.className = "festhi"; hi.setAttribute("role", "status");
+      hi.innerHTML = `❄️ З Новим роком${n ? ", " + esc(n) : ""}! ❄️<small>Asianish School бажає легкого навчання й чарівних свят 🎄</small>`; document.body.appendChild(hi);
+      requestAnimationFrame(() => hi.classList.add("show")); setTimeout(() => { hi.classList.remove("show"); setTimeout(() => hi.remove(), 400); }, 3200); } };
+  requestAnimationFrame(fly);
+}
+function festAudio(){ if (FEST.ac) return FEST.ac; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; FEST.ac = new AC(); FEST.gain = FEST.ac.createGain(); FEST.gain.gain.value = .22; FEST.gain.connect(FEST.ac.destination); return FEST.ac; }
+function bell(f, vol, dur, at){ const ac = festAudio(); if (!ac) return; if (ac.state === "suspended") ac.resume().catch(() => {}); const t = ac.currentTime + (at || 0);
+  for (const [m, g] of [[1, 1], [2, .32], [3.01, .14], [4.2, .06]]){ const o = ac.createOscillator(), v = ac.createGain(); o.type = "sine"; o.frequency.value = f * m; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(vol * g, t + .01); v.gain.exponentialRampToValueAtTime(.0001, t + dur / Math.sqrt(m)); o.connect(v); v.connect(FEST.gain); o.start(t); o.stop(t + dur + .05); } }
+// «Щедрик» as a music box: [note, beats] in 3/4, G minor
+const SHCH = (() => { const n = {G3: 196, D4: 293.66, F4: 349.23, G4: 392, A4: 440, Bb4: 466.16, C5: 523.25, D5: 587.33, Eb5: 622.25, F5: 698.46, G5: 783.99};
+  const mot = (a, b, c, d) => [[a, 1], [b, .5], [a, .5], [c, 1]];
+  const A = mot("Bb4", "A4", "G4"), B = mot("D5", "C5", "Bb4"), out = [];
+  const add = (seq, times) => { for (let i = 0; i < times; i++) out.push(...seq); };
+  add(A, 4); add(B, 4);
+  out.push(["F5", .5], ["F5", .5], ["F5", .5], ["Eb5", .5], ["D5", .5], ["C5", .5], ["Bb4", .5], ["Bb4", .5], ["Bb4", .5], ["A4", .5], ["G4", .5], ["F4", .5]);
+  out.push(["G4", .5], ["A4", .5], ["Bb4", .5], ["C5", .5], ["Bb4", .5], ["A4", .5], ["G4", 3]);
+  add(A, 4); out.push(["G5", 1], ["D5", 1], ["Bb4", 1], ["G4", 3]);
+  return out.map(([k, b]) => [n[k], b]); })();
+function musicStart(){
+  const ac = festAudio(); if (!ac) return; if (ac.state === "suspended") ac.resume().catch(() => {});
+  FEST.playing = true; clearTimeout(FEST.timer); const beat = .36; let i = 0, t = ac.currentTime + .1, bar = 0;
+  const tick = () => { if (!FEST.playing) return;
+    while (t < ac.currentTime + 1.2){ const [f, b] = SHCH[i]; bell(f, .16, Math.max(.9, b * beat * 3), t - ac.currentTime);
+      if (bar <= 0){ bell(196, .07, 1.6, t - ac.currentTime); bell(293.66, .04, 1.4, t - ac.currentTime); bar = 3; } bar -= b;
+      t += b * beat; i++; if (i >= SHCH.length){ i = 0; t += beat * 3; bar = 0; } }
+    FEST.timer = setTimeout(tick, 300); };
+  tick();
+}
+function musicStop(){ FEST.playing = false; clearTimeout(FEST.timer); const ac = FEST.ac; if (!ac || !FEST.gain) return; const old = FEST.gain; old.gain.setTargetAtTime(0, ac.currentTime, .05); setTimeout(() => old.disconnect(), 500); FEST.gain = ac.createGain(); FEST.gain.gain.value = .22; FEST.gain.connect(ac.destination); }
+document.addEventListener("visibilitychange", () => { if (!FEST.ac) return; if (document.hidden) FEST.ac.suspend().catch(() => {}); else if (FEST.playing) FEST.ac.resume().catch(() => {}); });
 function cheer(){
   if (Date.now() - _cheerAt < 4000) return; _cheerAt = Date.now();
   const ac = audio(); if (!ac) return; const t0 = ac.currentTime + .05;
