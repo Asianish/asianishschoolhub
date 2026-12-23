@@ -1144,23 +1144,37 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
       } catch(e){}
     }).subscribe();
     (async () => {
-      const ck = CACHED.has(t) && CUID ? CUID + "/" + t + "/v1" : "";
-      const freshP = (async () => {
-        const fresh = new Map();
+      // lessons & grammar: the saved copy opens the cabinet at once; then only the rows changed since (column «upd») are downloaded.
+      // Without the «upd» column (SQL not run yet) the whole table is downloaded as before.
+      const ck = CACHED.has(t) && CUID ? CUID + "/" + t + "/v2" : "";
+      const full = async () => {
+        const fresh = new Map(), upd = {};
+        let cols = ck ? "id,data,upd" : "id,data";
         for (let from = 0; ; from += 1000){
-          const {data, error} = await sb.from(t).select("id,data").order("id").range(from, from + 999);
+          let {data, error} = await sb.from(t).select(cols).order("id").range(from, from + 999);
+          if (error && cols !== "id,data"){ cols = "id,data"; ({data, error} = await sb.from(t).select(cols).order("id").range(from, from + 999)); }
           if (error) throw err(error);
-          data.forEach(r => fresh.set(r.id, r.data));
+          data.forEach(r => { fresh.set(r.id, r.data); if (r.upd) upd[r.id] = r.upd; });
           if (data.length < 1000) break;
         }
-        return fresh;
-      })();
-      freshP.catch(() => {});
-      if (ck){ const hit = await IDB.get(ck); if (hit && Array.isArray(hit.rows) && !c.fresh && !c.ready){ hit.rows.forEach(([id, d]) => c.rows.set(id, d)); c.ready = true; emit(c); } }
+        return {fresh, upd};
+      };
+      const hit = ck ? await IDB.get(ck) : null;
+      if (hit && Array.isArray(hit.rows) && !c.fresh && !c.ready){ hit.rows.forEach(([id, d]) => c.rows.set(id, d)); c.ready = true; emit(c); }
       try {
-        const fresh = await freshP;
-        c.rows = fresh; c.fresh = true; c.ready = true; c.error = null; emit(c);
-        if (ck) IDB.put(ck, {at: Date.now(), rows: [...fresh]});
+        let res = null;
+        if (hit && hit.upd && Array.isArray(hit.rows)){
+          try {
+            const now = {};
+            for (let from = 0; ; from += 1000){ const {data, error} = await sb.from(t).select("id,upd").order("id").range(from, from + 999); if (error) throw error; data.forEach(r => now[r.id] = r.upd || ""); if (data.length < 1000) break; }
+            const fresh = new Map(hit.rows.filter(([id]) => id in now)), need = Object.keys(now).filter(id => !fresh.has(id) || !now[id] || hit.upd[id] !== now[id]);
+            for (let i = 0; i < need.length; i += 40){ const part = need.slice(i, i + 40); const {data, error} = await sb.from(t).select("id,data").in("id", part); if (error) throw error; data.forEach(r => fresh.set(r.id, r.data)); }
+            res = {fresh, upd: now};
+          } catch(_){ res = null; }
+        }
+        if (!res) res = await full();
+        c.rows = res.fresh; c.fresh = true; c.ready = true; c.error = null; emit(c);
+        if (ck) IDB.put(ck, {at: Date.now(), rows: [...res.fresh], upd: Object.keys(res.upd).length ? res.upd : null});
       } catch(e){ if (!c.ready){ c.error = e; c.ls.forEach(l => l.fail && l.fail(e)); } }
     })();
   }
@@ -6895,7 +6909,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-23-v10";
+const BUILD = "2026-12-23-v11";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
