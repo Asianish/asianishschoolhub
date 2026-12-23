@@ -6895,7 +6895,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-23-v9";
+const BUILD = "2026-12-23-v10";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7084,7 +7084,10 @@ function festInit(){
 .splat{position:fixed;z-index:70;pointer-events:none;width:1px;height:1px}.splat i{position:absolute;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(180,200,215,.9)}
 .festhi{position:fixed;z-index:71;left:50%;top:42%;transform:translate(-50%,-50%) scale(.6);opacity:0;pointer-events:none;background:#F8F5EF;border:2px solid #C9A15D;color:#23483F;border-radius:20px;padding:16px 26px;font:600 1.25rem/1.3 inherit;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.22);transition:opacity .35s,transform .35s}
 .festhi.show{opacity:1;transform:translate(-50%,-50%) scale(1)}.festhi small{display:block;font-weight:500;font-size:.9rem;color:#2C2C2C;margin-top:4px}
-@media print{#festsnow,#festbar{display:none}}`;
+#festyt{position:fixed;left:12px;bottom:62px;z-index:60;background:#23483F;border:1px solid #C9A15D;border-radius:14px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.25)}#festyt[hidden]{display:none}
+#festyt .ythead{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#F8F5EF;font-size:.75rem;font-weight:600;padding:0 2px 5px}#festyt .ythead button{all:unset;cursor:pointer;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;color:#F8F5EF}#festyt .ythead button:hover{background:rgba(201,161,93,.3)}
+#festyt iframe{display:block;border:0;border-radius:8px;width:220px;height:200px}
+@media print{#festsnow,#festbar,#festyt{display:none}}`;
   document.head.appendChild(css);
   const bar = document.createElement("div"); bar.id = "festbar"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "Новорічний настрій");
   bar.innerHTML = `<button type="button" data-k="snow" title="Сніг" aria-label="Сніг">❄️</button><button type="button" data-k="music" title="Новорічна музика" aria-label="Новорічна музика">🎵</button><button type="button" data-k="ball" title="Кинути сніжку" aria-label="Кинути сніжку">⛄</button>`;
@@ -7098,7 +7101,7 @@ function festInit(){
   FEST.sync = sync;
   if (festGet("snow", !festCalm())) snowStart();
   // music can only start after a tap (browser rule): it begins with the first click anywhere, unless switched off
-  if (festGet("music", true)){ FEST.pend = true; const go = () => { FEST.pend = false; document.removeEventListener("pointerdown", go, true); document.removeEventListener("keydown", go, true); if (festGet("music", true) && !FEST.playing){ musicStart(); sync(); } }; document.addEventListener("pointerdown", go, true); document.addEventListener("keydown", go, true); }
+  if (festGet("music", true)){ ytApi().catch(() => {}); FEST.pend = true; const go = () => { FEST.pend = false; document.removeEventListener("pointerdown", go, true); document.removeEventListener("keydown", go, true); if (festGet("music", true) && !FEST.playing){ musicStart(); sync(); } }; document.addEventListener("pointerdown", go, true); document.addEventListener("keydown", go, true); }
   sync();
   // a snowball for everyone who is signed in — once per visit
   const wait = setInterval(() => { if (S.me || S.role === "teacher" || S.role === "admin"){ clearInterval(wait); let done = false; try { done = sessionStorage.getItem("asianish.fest.ball") === "1"; sessionStorage.setItem("asianish.fest.ball", "1"); } catch(e){} if (!done) setTimeout(() => snowball(true), 900); } }, 800);
@@ -7129,7 +7132,7 @@ function snowball(greet){
     const parts = []; for (let i = 0; i < many; i++){ const p = document.createElement("i"), r = 4 + Math.random() * rr; p.style.width = p.style.height = r + "px"; p.style.left = p.style.top = -r / 2 + "px"; sp.appendChild(p); const ang = Math.random() * 6.283, d = 30 + Math.random() * far; parts.push({p, dx: Math.cos(ang) * d, dy: Math.sin(ang) * d}); }
     if (greet && !festCalm()){ const fl = document.createElement("div"); fl.style.cssText = "position:fixed;inset:0;z-index:69;pointer-events:none;background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.95),rgba(255,255,255,.55) 35%,rgba(255,255,255,0) 70%);transition:opacity .6s"; document.body.appendChild(fl); requestAnimationFrame(() => requestAnimationFrame(() => { fl.style.opacity = "0"; })); setTimeout(() => fl.remove(), 700);
       document.body.animate?.([{transform: "translate(0,0)"}, {transform: "translate(-6px,4px)"}, {transform: "translate(5px,-3px)"}, {transform: "translate(-3px,2px)"}, {transform: "translate(0,0)"}], {duration: 320}); }
-    document.body.appendChild(sp); if (FEST.playing){ bell(1567.98, .12, .5); bell(2093, .08, .4, .05); }
+    document.body.appendChild(sp); if (FEST.synth){ bell(1567.98, .12, .5); bell(2093, .08, .4, .05); }
     const t1 = performance.now(), BT = greet ? 1100 : 700; const burst = t => { const k = Math.min(1, (t - t1) / BT); for (const q of parts){ q.p.style.transform = `translate(${q.dx * k}px,${q.dy * k + k * k * 60}px)`; q.p.style.opacity = String(1 - k); } if (k < 1) requestAnimationFrame(burst); else sp.remove(); };
     requestAnimationFrame(burst);
     if (greet){ const n = (S.me?.name || S.teachers?.[staffTid?.()]?.name || "").split(" ")[0]; const hi = document.createElement("div"); hi.className = "festhi"; hi.setAttribute("role", "status");
@@ -7150,18 +7153,47 @@ const SHCH = (() => { const n = {G3: 196, D4: 293.66, F4: 349.23, G4: 392, A4: 4
   out.push(["G4", .5], ["A4", .5], ["Bb4", .5], ["C5", .5], ["Bb4", .5], ["A4", .5], ["G4", 3]);
   add(A, 4); out.push(["G5", 1], ["D5", 1], ["Bb4", 1], ["G4", 3]);
   return out.map(([k, b]) => [n[k], b]); })();
-function musicStart(){
+function synthStart(){
   const ac = festAudio(); if (!ac) return; if (ac.state === "suspended") ac.resume().catch(() => {});
-  FEST.playing = true; clearTimeout(FEST.timer); const beat = .3, BASS = [196, 174.61, 155.56, 146.83]; let i = 0, t = ac.currentTime + .1, bar = 0, bn = 0;
-  const tick = () => { if (!FEST.playing) return;
+  FEST.playing = true; FEST.synth = true; clearTimeout(FEST.timer); const beat = .3, BASS = [196, 174.61, 155.56, 146.83]; let i = 0, t = ac.currentTime + .1, bar = 0, bn = 0;
+  const tick = () => { if (!FEST.synth) return;
     while (t < ac.currentTime + 1.2){ const [f, b] = SHCH[i]; bell(f, .16, Math.max(.9, b * beat * 3), t - ac.currentTime);
       if (bar <= 0){ const f0 = BASS[bn++ % 4]; bell(f0 / 2, .09, 1.6, t - ac.currentTime); bell(f0, .05, 1.4, t - ac.currentTime); bell(f0 * 1.5, .025, 1.2, t - ac.currentTime); bar = 3; } bar -= b;
       t += b * beat; i++; if (i >= SHCH.length){ i = 0; t += beat * 3; bar = 0; bn = 0; } }
     FEST.timer = setTimeout(tick, 300); };
   tick();
 }
-function musicStop(){ FEST.playing = false; clearTimeout(FEST.timer); const ac = FEST.ac; if (!ac || !FEST.gain) return; const old = FEST.gain; old.gain.setTargetAtTime(0, ac.currentTime, .05); setTimeout(() => old.disconnect(), 500); FEST.gain = ac.createGain(); FEST.gain.gain.value = .22; FEST.gain.connect(ac.destination); }
-document.addEventListener("visibilitychange", () => { if (!FEST.ac) return; if (document.hidden) FEST.ac.suspend().catch(() => {}); else if (FEST.playing) FEST.ac.resume().catch(() => {}); });
+function synthStop(){ FEST.synth = false; clearTimeout(FEST.timer); const ac = FEST.ac; if (!ac || !FEST.gain) return; const old = FEST.gain; old.gain.setTargetAtTime(0, ac.currentTime, .05); setTimeout(() => old.disconnect(), 500); FEST.gain = ac.createGain(); FEST.gain.gain.value = .22; FEST.gain.connect(ac.destination); }
+document.addEventListener("visibilitychange", () => { if (FEST.yt?.pauseVideo){ try { if (document.hidden) FEST.yt.pauseVideo(); else if (FEST.playing && !FEST.synth) FEST.yt.playVideo(); } catch(e){} } if (!FEST.ac) return; if (document.hidden) FEST.ac.suspend().catch(() => {}); else if (FEST.synth) FEST.ac.resume().catch(() => {}); });
+// «Carol of the Bells» from «Home Alone» (John Williams): played through the official YouTube uploads of the rights holders
+// (embedding is how YouTube licenses it) in a small visible player; if YouTube is blocked or refuses, the music box plays «Щедрик».
+const YT_SONG = ["GI0yFJj_vHg", "5zSfb5vmkPc"]; // official «Fireplace» video; «Provided to YouTube by Masterworks» (Sony)
+let ytApiP = null;
+const ytApi = () => ytApiP ||= new Promise((res, rej) => { if (window.YT?.Player) return res(window.YT); const prev = window.onYouTubeIframeAPIReady;
+  window.onYouTubeIframeAPIReady = () => { try { prev && prev(); } catch(e){} res(window.YT); };
+  const sc = document.createElement("script"); sc.src = "https://www.youtube.com/iframe_api"; sc.onerror = () => { ytApiP = null; rej(new Error("yt")); }; document.head.appendChild(sc);
+  setTimeout(() => rej(new Error("yt timeout")), 12000); });
+function ytBox(show){ let b = document.getElementById("festyt");
+  if (!b && show){ b = document.createElement("div"); b.id = "festyt"; b.innerHTML = `<div class="ythead"><span>🎵 Carol of the Bells · Home Alone</span><button type="button" aria-label="Вимкнути музику">✕</button></div><div id="festytp"></div>`; document.body.appendChild(b);
+    b.querySelector("button").addEventListener("click", () => { festSet("music", false); musicStop(); FEST.sync && FEST.sync(); }); }
+  if (b) b.hidden = !show; return b; }
+async function musicStart(){
+  FEST.playing = true;
+  if (FEST.ytFail >= YT_SONG.length){ synthStart(); return; }
+  ytBox(true);
+  if (FEST.yt?.playVideo){ try { FEST.yt.playVideo(); return; } catch(e){} }
+  try {
+    const YT = await ytApi(); if (!FEST.playing) return;
+    if (FEST.yt) return;
+    FEST.yt = new YT.Player("festytp", {width: 220, height: 200, videoId: YT_SONG[FEST.ytFail || 0], host: "https://www.youtube-nocookie.com",
+      playerVars: {autoplay: 1, controls: 1, rel: 0, playsinline: 1, modestbranding: 1, loop: 1, playlist: YT_SONG[FEST.ytFail || 0]},
+      events: {onReady: e => { try { e.target.setVolume(40); if (FEST.playing && !document.hidden) e.target.playVideo(); } catch(_){} },
+        onStateChange: e => { if (e.data === 0 && FEST.playing) try { e.target.seekTo(0); e.target.playVideo(); } catch(_){} },
+        onError: () => { FEST.ytFail = (FEST.ytFail || 0) + 1; try { FEST.yt.destroy(); } catch(_){} FEST.yt = null; const p = document.getElementById("festytp") || document.createElement("div"); if (!p.parentNode){ p.id = "festytp"; ytBox(true)?.appendChild(p); }
+          if (FEST.playing) musicStart(); }}});
+  } catch(e){ FEST.ytFail = YT_SONG.length; ytBox(false); if (FEST.playing) synthStart(); }
+}
+function musicStop(){ FEST.playing = false; try { FEST.yt?.pauseVideo?.(); } catch(e){} ytBox(false); synthStop(); }
 function cheer(){
   if (Date.now() - _cheerAt < 4000) return; _cheerAt = Date.now();
   const ac = audio(); if (!ac) return; const t0 = ac.currentTime + .05;
