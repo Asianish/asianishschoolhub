@@ -642,6 +642,10 @@ body.sp-ja .tab.special::before{content:"缶 "}
 .wl .m .py{color:var(--gold-ink);font-size:.9rem}
 .wl .acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .plgh{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;flex-wrap:wrap;width:100%;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}.plgh:focus-visible{outline:2px solid var(--gold)}.plgh h2{margin:0}.plgh .ar{color:var(--gold-ink);font-size:1.2rem;transition:transform .15s}.plgroup.open .plgh .ar{transform:rotate(90deg)}
+.hwcjump{all:unset;box-sizing:border-box;cursor:pointer}.hwcsum .hwcjump{display:flex;flex-direction:column;gap:4px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}.hwcjump:hover{border-color:var(--gold)}.hwcjump:focus-visible{outline:2px solid var(--gold)}
+.hwchelp summary{cursor:pointer;font-weight:600}.hwchelp ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}
+.hwcitem,.hwcdebt{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}.hwcitem{padding:12px 14px}.hwcdebt{padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:rgba(255,255,255,.55)}
+.hwcwho{display:flex;flex-direction:column;min-width:160px}.hwcwhat{display:flex;flex-direction:column;gap:4px;flex:1 1 240px;min-width:0}.hwcitem>.btn,.hwcdebt>.btn{margin-left:auto}
 .wlles>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .wlles>summary::-webkit-details-marker{display:none}
 .wlles>summary .t::before{content:"▸";display:inline-block;margin-right:8px;color:var(--gold-ink);transition:transform .15s}
@@ -5117,7 +5121,7 @@ function hwCtlView(){
   const tName = tid => S.teachers[tid]?.name || "Без викладача";
   const cName = id => S.classes[id]?.name || "Без групи";
   const days = at => Math.floor((Date.now() - at) / 864e5);
-  const ago = at => { const d = days(at); return `<span class="pill ${d >= 7 ? "warn" : d >= 3 ? "gold" : "soft"}">${d ? d + " дн." : "сьогодні"}</span>`; };
+  const ago = at => { const d = days(at); return `<span class="pill ${d >= 7 ? "warn" : d >= 3 ? "gold" : "soft"}">${d ? "чекає " + d + " " + plural(d, "день", "дні", "днів") : "здано сьогодні"}</span>`; };
   // filters
   const langChips = admin && !fixedT ? `<div class="chips">${[["", "Усі мови"], ...Object.entries(LN).map(([k, n]) => [k, SPACES[k].seal + " " + n])].map(([k, n]) => `<button class="chip" aria-pressed="${f.lang === k}" data-act="hwcLang" data-arg="${k || "-"}"><span class="koraw noi18n">${n}</span></button>`).join("")}</div>` : "";
   const ts = Object.values(S.teachers).filter(t => !f.lang || tLang(t) === f.lang).sort((a, b) => String(a.name).localeCompare(String(b.name), "uk"));
@@ -5129,35 +5133,45 @@ function hwCtlView(){
       <div class="field" style="min-width:240px"><label for="hwc-cls">Група чи індивідуальний учень</label><select class="input koraw" id="hwc-cls" data-chg="hwccls"><option value="">${admin ? (f.tid ? "Усі групи й учні викладача" : "Усі групи й учні") : "Усі мої групи й учні"}</option>${groups.length ? `<optgroup label="Групи">${groups.map(optC).join("")}</optgroup>` : ""}${solos.length ? `<optgroup label="Індивідуальні">${solos.map(optC).join("")}</optgroup>` : ""}</select></div>
       ${f.cls || (admin && !fixedT && (f.tid || f.lang)) ? `<button class="btn sm ghost" data-act="hwcReset">Скинути фільтри</button>` : ""}</div>`;
   // summary
+  const debtN = debt.reduce((n, d) => n + d.items.length, 0);
   const sum = `<div class="hwcsum">
-      <div class="panel"><span class="small muted">Не здали вчасно</span><b class="num">${debt.length}</b><span class="small muted">${debt.length ? `учн. · ${debt.reduce((n, d) => n + d.items.length, 0)} ДЗ` : "усі вчасно"}</span></div>
-      <div class="panel"><span class="small muted">Чекають перевірки</span><b class="num">${waits.length}</b><span class="small muted">${waits.length ? "найдовше " + (days(waits[0].at) ? days(waits[0].at) + " дн." : "сьогодні") : "усе перевірено"}</span></div></div>`;
+      <button class="panel hwcjump" data-act="hwcJump" data-arg="hwc-wait"><span class="small muted">✍️ Чекають перевірки</span><b class="num">${waits.length}</b><span class="small muted">${waits.length ? `${plural(waits.length, "відповідь", "відповіді", "відповідей")} учнів · найдовше чекає ${days(waits[0].at) ? days(waits[0].at) + " " + plural(days(waits[0].at), "день", "дні", "днів") : "з сьогодні"}` : "усе перевірено 👍"}</span></button>
+      <button class="panel hwcjump" data-act="hwcJump" data-arg="hwc-debt"><span class="small muted">⏰ Боржники</span><b class="num">${debt.length}</b><span class="small muted">${debt.length ? `${plural(debt.length, "учень", "учні", "учнів")} · ${debtN} ${plural(debtN, "ДЗ", "ДЗ", "ДЗ")} після терміну` : "усі здали вчасно 👍"}</span></button></div>
+    <details class="note info hwchelp"${S.hwcHelp ? " open" : ""}><summary>Як читати цю сторінку</summary><ul>
+      <li><b>Чекають перевірки</b> — учень уже здав ДЗ, а викладач ще не перевірив. Натисніть «Перевірити», щоб одразу відкрити його відповідь і написати коментар.</li>
+      <li><b>Боржники</b> — термін здачі минув, а ДЗ не здано. Сюди ж потрапляє ДЗ, яке викладач повернув «На доопрацювання», а учень ще не здав знову.</li>
+      <li>«Відкрити» показує саме цього учня в ДЗ. Кнопка «← Контроль ДЗ» вгорі поверне вас сюди з тими самими фільтрами.</li>
+      <li>Чернетки й ДЗ без терміну здачі тут не враховуються.</li></ul></details>`;
   // waiting: by teacher for the administrator (all teachers), otherwise the answers themselves
   let waitHtml;
   if (admin && !f.tid){
     const byT = {}; for (const x of waits){ const w = byT[x.tid] ||= {tid: x.tid, n: 0, oldest: x.at, lang: x.lang}; w.n++; w.oldest = Math.min(w.oldest, x.at); }
     const tw = Object.values(byT).sort((a, b) => a.oldest - b.oldest);
-    waitHtml = tw.length ? `<div class="tablewrap"><table class="ptable"><thead><tr><th>Викладач</th><th>Мова</th><th class="n">Чекають перевірки</th><th class="n">Найдовше чекає</th><th></th></tr></thead><tbody>${tw.map(w => `<tr><td><b>${esc(tName(w.tid))}</b></td><td class="small koraw">${LN[w.lang] || ""}</td><td class="n num">${w.n}</td><td class="n">${ago(w.oldest)}</td><td class="n">${w.tid ? `<button class="btn sm" data-act="hwcTeacher" data-arg="${esc(w.tid)}">Детальніше</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="panel small muted">Усі здані відповіді перевірено.</div>`;
+    waitHtml = tw.length ? `<div class="tablewrap"><table class="ptable"><thead><tr><th>Викладач</th><th>Мова</th><th class="n">Чекають перевірки</th><th class="n">Найдовше чекає</th><th></th></tr></thead><tbody>${tw.map(w => `<tr><td><b>${esc(tName(w.tid))}</b></td><td class="small koraw">${LN[w.lang] || ""}</td><td class="n num">${w.n}</td><td class="n">${ago(w.oldest)}</td><td class="n">${w.tid ? `<button class="btn sm" data-act="hwcTeacher" data-arg="${esc(w.tid)}">Показати відповіді →</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="panel small muted">Усі здані відповіді перевірено.</div>`;
   } else {
-    waitHtml = waits.length ? `<div class="stack" style="gap:8px">${waits.map(x => `<button class="hwctl-it panel" data-act="hwOpenT" data-arg="${esc(x.h.id)}"><span><b>${esc(dispName(x.st))}</b> <span class="small muted koraw">${esc(cName(x.cls))}</span> · ${esc(x.h.title)}</span><span class="row small muted" style="gap:8px"><span>здано ${fmtDate(dstr(new Date(x.at)))}</span>${ago(x.at)}</span></button>`).join("")}</div>` : `<div class="panel small muted">Усі здані відповіді перевірено 👍</div>`;
+    waitHtml = waits.length ? `<div class="stack" style="gap:8px">${waits.map(x => `<div class="panel hwcitem"><div class="hwcwho"><b>${esc(dispName(x.st))}</b><span class="small muted koraw">${esc(cName(x.cls))}${showT ? " · " + esc(tName(x.tid)) : ""}</span></div>
+        <div class="hwcwhat"><span>ДЗ «${esc(x.h.title)}»</span><span class="row small muted" style="gap:8px"><span>здано ${fmtDate(dstr(new Date(x.at)))}</span>${ago(x.at)}</span></div>
+        <button class="btn sm primary" data-act="hwcOpen" data-arg="${esc(x.h.id)}|${esc(x.sid)}|1">Перевірити →</button></div>`).join("")}</div>` : `<div class="panel small muted">Усі здані відповіді перевірено 👍</div>`;
   }
   const rows = debt.map(d => `<div class="panel hwctl-row">
-      <div class="spread"><b>${esc(dispName(d.st))} <span class="small muted koraw">${esc(cName(d.cls))}${showT ? " · " + esc(tName(d.tid)) : ""}</span></b><span class="pill warn num">${d.items.length} ДЗ</span></div>
-      <div class="stack" style="gap:6px">${d.items.sort((a, b) => b.late - a.late).map(x => `<button class="hwctl-it" data-act="hwOpenT" data-arg="${esc(x.h.id)}"><span>${esc(x.h.title)}</span><span class="row small muted" style="gap:8px"><span>до ${fmtDate(x.h.due)}</span><span>прострочено ${x.late} дн.</span>${x.state === "redo" ? `<span>треба доопрацювати</span>` : ""}</span></button>`).join("")}</div>
+      <div class="spread"><div class="hwcwho"><b>${esc(dispName(d.st))}</b><span class="small muted koraw">${esc(cName(d.cls))}${showT ? " · " + esc(tName(d.tid)) : ""}</span></div><span class="pill warn">${d.items.length} ${plural(d.items.length, "борг", "борги", "боргів")}</span></div>
+      <div class="stack" style="gap:6px">${d.items.sort((a, b) => b.late - a.late).map(x => `<div class="hwcdebt"><div class="hwcwhat"><span>ДЗ «${esc(x.h.title)}»</span><span class="row small muted" style="gap:8px"><span>термін був ${fmtDate(x.h.due)}</span><span class="pill ${x.late >= 7 ? "warn" : "gold"}">прострочено ${x.late} ${plural(x.late, "день", "дні", "днів")}</span><span class="pill ${x.state === "redo" ? "warn" : "soft"}">${x.state === "redo" ? "повернуто на доопрацювання" : "не здано"}</span></span></div>
+        <button class="btn sm" data-act="hwcOpen" data-arg="${esc(x.h.id)}|${esc(x.sid)}|">Відкрити →</button></div>`).join("")}</div>
     </div>`).join("");
   const who = fixedT ? `${admin ? "Викладач" : "Ваші учні"}: <b>${esc(tName(fixedT))}</b>${admin ? ` · <button class="link" data-act="hwcAllT">усі викладачі</button>` : ""}` : admin ? "Учні всієї школи: оберіть мову, викладача, групу чи індивідуального учня." : "";
   return `<div class="stack">${backCrumb("Контроль ДЗ")}
-    <div><div class="eyebrow">查 · Контроль ДЗ</div><h1 class="pt">Контроль домашніх завдань</h1><p class="muted koraw">${who}${admin ? "" : " Лише ваші групи та індивідуальні учні. Чернетки й ДЗ без терміну сюди не потрапляють."}</p></div>
+    <div><div class="eyebrow">查 · Контроль ДЗ</div><h1 class="pt">Контроль домашніх завдань</h1><p class="muted koraw">${who}${admin ? "" : ". Тут лише ваші групи та індивідуальні учні."}</p></div>
     ${langChips}
     ${filters}
     ${sum}
-    <section class="stack" style="gap:10px"><div class="sh"><h2>Чекають перевірки</h2><span class="small muted">${admin && !f.tid ? "за викладачами" : "відповіді учнів, які ще не перевірено"}</span></div>${waitHtml}</section>
-    <section class="stack" style="gap:10px"><div class="sh"><h2>Не здали вчасно</h2><span class="small muted num">${debt.length ? `учнів: ${debt.length}` : ""}</span></div>
+    <section class="stack" style="gap:10px" id="hwc-wait"><div class="sh"><h2>✍️ Чекають перевірки</h2><span class="small muted">${admin && !f.tid ? "скільки відповідей не перевірив кожен викладач — оберіть викладача, щоб побачити самі відповіді" : "учні здали — потрібно перевірити (спочатку ті, що чекають найдовше)"}</span></div>${waitHtml}</section>
+    <section class="stack" style="gap:10px" id="hwc-debt"><div class="sh"><h2>⏰ Боржники</h2><span class="small muted">${debt.length ? "термін минув, а ДЗ не здано (спочатку ті, у кого найбільше боргів)" : ""}</span></div>
     ${debt.length ? `<div class="stack" style="gap:10px">${rows}</div>` : emptyBox("好", "Боржників немає", f.cls ? "У цій групі всі здали ДЗ вчасно." : "Усі учні здали ДЗ вчасно.")}</section>
   </div>`;
 }
 function hwDetailView(h){
-  const t = hwTargets(h).sort((a, b) => dispName(a[1]).localeCompare(dispName(b[1]), "uk")), s = hwStats(h);
+  const tAll = hwTargets(h).sort((a, b) => dispName(a[1]).localeCompare(dispName(b[1]), "uk")), s = hwStats(h);
+  const focus = S.hwFocus && tAll.find(([id]) => id === S.hwFocus), t = focus ? [focus] : tAll;
   const rows = t.map(([id, st]) => { const sub = hwSub(h.id, id), fb = hwFb(h.id, id), state = hwState(h, id), ed = S.hwFbEdit === id;
     return `<div class="panel hwstud ${state}"><div class="spread"><b>${esc(dispName(st))} <span class="small muted">${esc(S.classes[st.classId]?.name || "")}</span></b><span class="pill ${HW_ST[state][1]}">${HW_ST[state][0]}</span></div>
       ${sub?.at ? `${sub.text || sub.link || !(sub.photos?.length || sub.voices?.length) ? `<div class="hwtext">${sub.text ? hwText(sub.text) : `<span class="muted">${h.answer === "check" ? "Позначено як виконане" : "Без тексту"}</span>`}${sub.link ? `<br><a href="${esc(sub.link)}" target="_blank" rel="noopener noreferrer">${esc(sub.link)}</a>` : ""}</div>` : ""}${fb?.photosGone ? "" : voiceList(sub.voices) + phGallery(sub.photos)}<span class="small muted">здано ${fmtDate(String(sub.date || "").slice(0, 10))}${sub.photos?.length && !fb?.photosGone ? ` · фото: ${sub.photos.length}` : ""}${sub.voices?.length && !fb?.photosGone ? ` · голосових: ${sub.voices.length}` : ""}</span>` : ""}
@@ -5168,15 +5182,15 @@ function hwDetailView(h){
           ${phApi() ? voiceField("t|" + h.id + "|" + id, fb?.voices) + phField("t|" + h.id + "|" + id, fb?.photos) : ""}
           <div class="row" style="gap:10px;align-items:flex-end"><div class="field" style="max-width:140px"><label for="hwf-m">Оцінка (необов'язково)</label><input class="input" id="hwf-m" name="mark" maxlength="10" value="${esc(fb?.mark || "")}" placeholder="12 / A / ✓"></div>
           <button class="btn primary" type="submit" name="how" value="ok">✓ Перевірено</button><button class="btn" type="submit" name="how" value="redo">↺ На доопрацювання</button><button class="btn ghost" type="button" data-act="hwFbEdit" data-arg="">Скасувати</button></div></form>`
-        : `<div class="row"><button class="btn sm" data-act="hwFbEdit" data-arg="${esc(id)}">${fb ? "Змінити перевірку" : sub?.at ? "Перевірити" : "Написати коментар"}</button></div>`}
+        : `<div class="row"><button class="btn sm" data-act="hwFbEdit" data-arg="${esc(id)}">${fb ? "Змінити перевірку" : sub?.at ? "Перевірити" : "Написати коментар"}</button>${S.hwFrom && focus ? `<button class="btn sm primary" data-act="hwBack">← До контролю ДЗ</button>` : ""}</div>`}
     </div>`; }).join("");
   return `<div class="stack">
-    <div class="crumb"><button class="link" data-act="hwBack">← Домашні завдання</button><span>/</span><span>${esc(h.title)}</span></div>
+    <div class="crumb"><button class="link" data-act="hwBack">← ${S.hwFrom ? "Контроль ДЗ" : "Домашні завдання"}</button><span>/</span><span>${esc(h.title)}</span></div>
     <section class="panel stack" style="gap:10px"><div class="spread"><div><div class="eyebrow">${esc(hwTargetsLabel(h))}</div><h2>${esc(h.title)}</h2>
       <span class="small muted">задано ${fmtDate(h.date)} · до ${hwDueTxt(h)} · ${h.answer === "check" ? "достатньо позначити виконаним" : "письмова відповідь"}</span></div>
       <div class="row"><button class="btn sm" data-act="hwEditT" data-arg="${esc(h.id)}">Редагувати</button><button class="btn sm danger" data-act="hwDel" data-arg="${esc(h.id)}">Видалити</button></div></div>
       ${h.text ? `<div class="hwtext">${hwText(h.text)}</div>` : ""}${hwExtras(h, false)}</section>
-    <div class="sh"><h3>Учні</h3><span class="small muted">здали ${s.sent + s.chk} з ${s.n} · перевірено ${s.chk}</span></div>
+    <div class="sh"><h3>${focus ? "Учень: " + esc(dispName(focus[1])) : "Учні"}</h3><span class="small muted">усього в ДЗ: здали ${s.sent + s.chk} з ${s.n} · перевірено ${s.chk}${focus && tAll.length > 1 ? ` · <button class="link" data-act="hwcAll">показати всіх учнів (${tAll.length})</button>` : ""}</span></div>
     ${t.length ? `<div class="stack" style="gap:10px">${rows}</div>` : emptyBox("学", "Ще ніхто не зареєструвався", "Учні з'являться тут, щойно увійдуть на сайт із кодом своєї групи.")}
   </div>`;
 }
@@ -6811,7 +6825,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-23-v3";
+const BUILD = "2026-12-23-v4";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -9024,8 +9038,15 @@ const ACT = {
   hwGram(id){ S.mode = "grammar"; openGram(id); },
   hwNew(cid){ phReset("h|new"); const tid = cid ? S.classes[cid]?.teacherId : staffTid(); S.view = {name: "hw", tid: S.role === "admin" ? tid || S.view.tid : undefined}; S.hwSel = null;
     S.hwNewId = null; S.hwEdit = {id: null, title: "", classIds: cid ? [cid] : [], sids: [], date: today(), due: addDays(today(), 7), text: "", pages: "", links: [], lessonId: "", gramId: "", tasks: [], addKind: "text", answer: "text", hidden: false}; render(); window.scrollTo(0, 0); },
-  hwOpenT(id){ const h = S.hw?.[id]; if (!h) return; if (S.view.name !== "hw") S.view = {name: "hw", tid: S.role === "admin" ? (h.teacherId || S.view.tid) : undefined}; S.hwSel = id; S.hwEdit = null; S.hwFbEdit = null; render(); window.scrollTo(0, 0); },
-  hwBack(){ if (S.hwEdit) tdClear(); if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwSel = null; S.hwEdit = null; S.hwFbEdit = null; render(); },
+  hwOpenT(id){ const h = S.hw?.[id]; if (!h) return; if (S.view.name !== "hw") S.view = {name: "hw", tid: S.role === "admin" ? (h.teacherId || S.view.tid) : undefined}; S.hwSel = id; S.hwEdit = null; S.hwFbEdit = null; S.hwFrom = null; S.hwFocus = null; render(); window.scrollTo(0, 0); },
+  hwBack(){ if (S.hwEdit) tdClear(); if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); const fr = !S.hwEdit && S.hwFrom; S.hwSel = null; S.hwEdit = null; S.hwFbEdit = null; S.hwFocus = null;
+    if (fr){ S.hwFrom = null; S.view = fr.view; render(); setTimeout(() => window.scrollTo(0, fr.y || 0), 30); return; } render(); },
+  hwcOpen(arg){ const [hid, sid, fb] = String(arg).split("|"), h = S.hw?.[hid]; if (!h) return;
+    S.hwFrom = {view: {...S.view}, y: window.scrollY}; S.view = {name: "hw", tid: S.role === "admin" ? (h.teacherId || S.view.tid) : undefined};
+    S.hwSel = hid; S.hwEdit = null; S.hwFocus = sid || null; S.hwFbEdit = fb && sid ? sid : null; render(); window.scrollTo(0, 0);
+    if (S.hwFbEdit) setTimeout(() => document.getElementById("hwf-t")?.focus({preventScroll: true}), 60); },
+  hwcAll(){ S.hwFocus = null; render(); },
+  hwcJump(id){ document.getElementById(id)?.scrollIntoView({behavior: "smooth", block: "start"}); },
   hwEditT(id){ const h = S.hw?.[id]; if (!h) return; phReset("h|" + id); S.hwEdit = {...h, classIds: [...(h.classIds || [])], sids: [...(h.sids || [])], links: [...(h.links || [])], tasks: hwTasks(h).map(t => ({...t})), lessonId: "", gramId: "", addKind: "text"}; render(); window.scrollTo(0, 0); },
   hwCancel(){ tdClear(); if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwEdit = null; render(); },
   phDrop(a){ const i = a.lastIndexOf("|"), k = a.slice(0, i), p = a.slice(i + 1); phDrop(k).add(p); document.querySelectorAll("[data-ph]").forEach(im => { if (im.dataset.ph === p) im.closest(".ph,.vrow,.frow")?.remove(); }); toast("Прибрано. Збережіть, щоб зміни застосувалися"); },
