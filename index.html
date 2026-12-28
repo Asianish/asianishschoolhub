@@ -5209,18 +5209,22 @@ const payState = cid => { const b = payBlocks(cid)[0]; return !b ? "none" : b.pa
 function payRow(c, showT){
   const bl = payBlocks(c.id), last = bl[0], st = payState(c.id), open = S.payOpen?.[c.id], neu = S.payNew === c.id;
   const names = Object.values(S.students).filter(x => !x.deleted && x.classId === c.id).map(dispName).sort((a, b) => a.localeCompare(b, "uk"));
-  const blk = (b, main) => `<div class="payblk${b.paid ? " paid" : ""}">
-      <span class="pd"><span class="small muted">${main ? "Поточний блок" : "Блок"} з</span> <b class="num">${fmtDate(b.start)}</b>${b.note ? ` <span class="small muted">· ${esc(b.note)}</span>` : ""}</span>
+  const form = (b) => `<form class="payform" data-form="payNew" data-id="${esc(c.id)}" data-bid="${esc(b?.id || "")}">
+        <label class="small">${b ? "Дата початку блоку" : "Початок нового блоку"} <input class="input" type="date" name="start" value="${esc(b?.start || dstr(new Date()))}" required></label>
+        <label class="small">Занять у блоці <select class="input" name="n">${[["", "—"], ["4", "4"], ["8", "8"], ["12", "12"], ["16", "16"]].map(([v, t]) => `<option value="${v}"${String(b?.n ?? (b ? "" : "8")) === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="small row" style="gap:6px"><input type="checkbox" name="paid"${b?.paid ? " checked" : ""}> оплачено</label>
+        <label class="small" style="flex:1 1 180px">Примітка <input class="input" name="note" maxlength="80" value="${esc(b?.note || "")}" placeholder="напр. оплата частинами"></label>
+        <div class="row" style="gap:6px"><button class="btn sm primary">Зберегти</button><button type="button" class="btn sm ghost" data-act="payNew" data-arg="">Скасувати</button></div></form>`;
+  const blk = (b, main) => S.payEdit === c.id + "|" + b.id ? form(b) : `<div class="payblk${b.paid ? " paid" : ""}">
+      <span class="pd"><span class="small muted">${main ? "Поточний блок" : "Блок"} з</span> <b class="num">${fmtDate(b.start)}</b>${b.n ? ` <span class="small muted">· ${b.n} ${plural(Number(b.n), "заняття", "заняття", "занять")}</span>` : ""}${b.note ? ` <span class="small muted">· ${esc(b.note)}</span>` : ""}</span>
       <button type="button" class="paytog${b.paid ? " on" : ""}" data-act="payToggle" data-arg="${esc(c.id)}|${esc(b.id)}" aria-pressed="${!!b.paid}">${b.paid ? "✅ Оплачено" : "⏳ Не оплачено"}</button>
+      <button type="button" class="link small" data-act="payEdit" data-arg="${esc(c.id)}|${esc(b.id)}">✏️ змінити</button>
       ${main ? "" : `<button type="button" class="link small" data-act="payDel" data-arg="${esc(c.id)}|${esc(b.id)}">видалити</button>`}</div>`;
   return `<div class="panel payrow ${st}">
     <div class="payhead"><div class="paywho"><b>${esc(c.name)}</b><span class="small muted">${esc(lvName(c.course || HSK[0]))}${c.schedule ? " · " + esc(c.schedule) : ""}${showT ? " · " + esc(S.teachers[c.teacherId]?.name || "без викладача") : ""}</span>${c.kind !== "individual" ? `<span class="small muted koraw">${names.length ? esc(names.join(", ")) : "учні ще не увійшли"}</span>` : ""}</div>
       <span class="pill ${st === "paid" ? "ok" : st === "unpaid" ? "warn" : "soft"}">${st === "paid" ? "оплачено" : st === "unpaid" ? "не оплачено" : "блоків ще немає"}</span></div>
     ${last ? blk(last, true) : ""}
-    ${neu ? `<form class="payform" data-form="payNew" data-id="${esc(c.id)}"><label class="small">Початок нового блоку <input class="input" type="date" name="start" value="${dstr(new Date())}" required></label>
-        <label class="small row" style="gap:6px"><input type="checkbox" name="paid"> вже оплачено</label>
-        <label class="small" style="flex:1 1 180px">Примітка <input class="input" name="note" maxlength="80" placeholder="напр. 8 занять, оплата частинами"></label>
-        <div class="row" style="gap:6px"><button class="btn sm primary">Зберегти</button><button type="button" class="btn sm ghost" data-act="payNew" data-arg="">Скасувати</button></div></form>`
+    ${neu ? form(null)
       : `<div class="row" style="gap:8px"><button class="btn sm" data-act="payNew" data-arg="${esc(c.id)}">+ Новий блок</button>${bl.length > 1 ? `<button class="btn sm ghost" data-act="payHist" data-arg="${esc(c.id)}">${open ? "Сховати історію" : `Історія (${bl.length - 1})`}</button>` : ""}</div>`}
     ${open && bl.length > 1 ? `<div class="stack" style="gap:6px">${bl.slice(1).map(b => blk(b, false)).join("")}</div>` : ""}
   </div>`;
@@ -6993,7 +6997,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-28-v4";
+const BUILD = "2026-12-28-v5";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -9365,7 +9369,8 @@ const ACT = {
     if (S.hwFbEdit) setTimeout(() => document.getElementById("hwf-t")?.focus({preventScroll: true}), 60); },
   hwcAll(){ S.hwFocus = null; render(); },
   payShow(v){ const f = (S.payF ||= {lang: "", tid: "", show: "all"}); f.show = f.show === v && v !== "all" ? "all" : v; render(); },
-  payNew(cid){ S.payNew = cid || null; render(); if (cid) setTimeout(() => document.querySelector('[data-form=payNew] input[name=start]')?.focus(), 30); },
+  payEdit(arg){ S.payEdit = arg || null; S.payNew = null; render(); setTimeout(() => document.querySelector('[data-form=payNew] input[name=start]')?.focus(), 30); },
+  payNew(cid){ S.payNew = cid || null; S.payEdit = null; render(); if (cid) setTimeout(() => document.querySelector('[data-form=payNew] input[name=start]')?.focus(), 30); },
   payHist(cid){ (S.payOpen ||= {})[cid] = !S.payOpen[cid]; render(); },
   async payToggle(arg){ const [cid, bid] = String(arg).split("|"); const blocks = payBlocks(cid).map(b => b.id === bid ? {...b, paid: !b.paid, at: Date.now(), by: S.uid || ""} : b);
     await paySave(cid, blocks, blocks.find(b => b.id === bid)?.paid ? "Відмічено: оплачено ✅" : "Відмічено: не оплачено"); },
@@ -9498,9 +9503,12 @@ async function paySave(cid, blocks, msg){
   catch(e){ if (prev) S.pay[cid] = prev; else delete S.pay[cid]; render(); toast(S.payMissing ? "Розділ «Оплати» ще не підключено в базі" : "Не вдалося зберегти — перевірте інтернет"); }
 }
 const FORM = {
-  async payNew(f){ const cid = f.dataset.id, start = f.start.value; if (!cid || !start) return;
-    const b = {id: rid("b"), start, paid: !!f.paid.checked, note: f.note.value.trim().slice(0, 80), at: Date.now(), by: S.uid || ""};
-    S.payNew = null; await paySave(cid, [b, ...payBlocks(cid)], "Новий блок з " + fmtDate(start) + (b.paid ? " · оплачено ✅" : "")); },
+  async payNew(f){ const cid = f.dataset.id, bid = f.dataset.bid, start = f.start.value; if (!cid || !start) return;
+    const n = Number(f.n?.value) || 0, fields = {start, paid: !!f.paid.checked, note: f.note.value.trim().slice(0, 80), ...(n ? {n} : {n: 0}), at: Date.now(), by: S.uid || ""};
+    S.payNew = null; S.payEdit = null;
+    if (bid){ await paySave(cid, payBlocks(cid).map(b => b.id === bid ? {...b, ...fields} : b), "Блок змінено"); return; }
+    const b = {id: rid("b"), ...fields};
+    await paySave(cid, [b, ...payBlocks(cid)], "Новий блок з " + fmtDate(start) + (b.paid ? " · оплачено ✅" : "")); },
   async board(f){
     if (S.role !== "admin") return;
     const fd = new FormData(f), old = S.bdEdit?.id ? S.board[S.bdEdit.id] : null;
