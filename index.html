@@ -656,6 +656,7 @@ body.sp-ja .tab.special::before{content:"缶 "}
 .hwfsub{margin:6px 2px 0}.hwfsub .small{font-weight:600;letter-spacing:.02em}
 .hwtfolder{padding:10px 14px}.hwtfolder.open{border-color:var(--gold)}.hwtfolder .hwfolder{box-shadow:none;background:rgba(255,255,255,.6)}
 .hwlang{gap:12px;flex-wrap:wrap}.hwlhead{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px}.hwlhead h3{margin:0}.hwlhead .chev{color:var(--gold-ink)}.hwlhead:focus-visible{outline:2px solid var(--gold);border-radius:8px}
+.flash .uk.ukfront{font-size:clamp(1.6rem,5vw,2.4rem);font-weight:600;line-height:1.25;text-align:center;margin:auto 0;padding:0 10px}
 .wlles>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .wlles>summary::-webkit-details-marker{display:none}
 .wlles>summary .t::before{content:"▸";display:inline-block;margin-right:8px;color:var(--gold-ink);transition:transform .15s}
@@ -6978,7 +6979,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-28-v1";
+const BUILD = "2026-12-28-v2";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7709,12 +7710,15 @@ async function wsMakePdf(md){
   pdf.save(`Asianish-propysy-${L}-${slug}.pdf`);
   toast(`Готово: ${total} ${plural(total, "сторінка", "сторінки", "сторінок")} PDF`);
 }
+// cards both ways: foreign word → Ukrainian (default) or Ukrainian → foreign word; chosen per language, remembered on the device
+const LNAME_OF = {zh: "Китайська", ko: "Корейська", ja: "Японська"}, LNAME_IN = {zh: "китайською", ko: "корейською", ja: "японською"};
+const cardRev = () => { try { return localStorage.getItem("asianish.carddir." + LANG_CUR) === "rev"; } catch(e){ return false; } };
 function cardsView(){
   const ctx = currentCtx();
   const every = [...wordsOf(ctx.lessons), ...wordsOf(ctx.cv)], lvAll = wordsOf(ctx.lvLessons), bankN = ctx.preview ? 0 : bankWords().length;
   if (!every.length && !bankN) return emptyBox("卡", "Карток поки немає", ctx.preview ? "Додайте урок для цього курсу в бібліотеці." : "Вони з'являться, щойно " + tWord(myTeacher()) + " відкриє урок.");
   if (!S.cards || S.cards.key !== ctx.key) startDeck(ctx.preview ? "all" : (deckWords("due", ctx).length ? "due" : "all"));
-  const c = S.cards, prog = ctx.me?.words || {}, d = today();
+  const c = S.cards, prog = ctx.me?.words || {}, d = today(), rev = cardRev();
   const dueN = every.filter(w => prog[w.id] && prog[w.id].due <= d && prog[w.id].s < 6).length, newN = lvAll.filter(w => !prog[w.id]).length;
   const decks = [];
   if (!ctx.preview) decks.push(["due", "Повторити сьогодні", dueN], ["new", "Нові слова " + lvName(ctx.level), newN]);
@@ -7738,6 +7742,9 @@ function cardsView(){
     ${ctx.preview ? "" : `<p class="small muted deckhint">«Повторити сьогодні» — слова, які ви вже вчили і яким сьогодні настав час повторення (через 1, 2, 4… дні). Нові слова, яких ви ще не бачили, — у колоді «Нові слова».</p>`}
     ${lessonDecks.length ? `<div class="deckrow"><span class="lbl">Уроки ${lvName(ctx.level)}</span><div class="chips">${lessonDecks.map(chip).join("")}</div></div>` : ""}
     ${leftRow}
+    <div class="deckrow"><span class="lbl">Напрямок</span><div class="chips">
+      <button class="chip" aria-pressed="${!rev}" data-act="cardDir" data-arg="fw">${LNAME_OF[LANG_CUR] || "Мова"} → Українська</button>
+      <button class="chip" aria-pressed="${rev}" data-act="cardDir" data-arg="rev">Українська → ${LNAME_OF[LANG_CUR] || "мова"}</button></div></div>
     <div class="deckrow"><span class="lbl">Прописи</span><div class="chips"><button class="chip wsbtn" data-act="wsOpen">🖌 Завантажити прописи PDF</button></div></div></div>`;
 
   if (c.i >= c.queue.length){
@@ -7760,7 +7767,17 @@ function cardsView(){
     <div class="counter"><span>Картка ${c.i + 1} з ${c.queue.length}</span><span>${p ? (isMast(p) ? "Опановано" : p.due <= d ? "Час повторити" : "Наступне повторення " + fmtDate(p.due)) : "Нове слово"}</span></div>
     <div class="flash ${c.flipped ? "is-flipped" : ""}" data-act="flip" role="button" tabindex="0" aria-label="Перевернути картку">
       <div class="inner">
-        <div class="face front" aria-hidden="${c.flipped}">${lesson}${stage}
+        ${rev ? `<div class="face front rev" aria-hidden="${c.flipped}">${lesson}${stage}
+          <div class="uk ukfront">${esc(w.uk || "—")}</div>
+          <span class="tap">Пригадайте слово ${LNAME_IN[LANG_CUR] || ""} — і натисніть на картку, щоб перевірити</span>
+        </div>
+        <div class="face back rev" aria-hidden="${!c.flipped}">${lesson}${stage}
+          <div class="hanzi"${[...String(w.h)].length > 4 ? ` style="font-size:min(${Math.max(1.8, 4.6 - ([...String(w.h)].length - 4) * .45).toFixed(2)}rem, ${(70 / [...String(w.h)].length).toFixed(1)}vw)"` : ""}>${LANG_CUR === "ja" && w.k ? furiSegHtml(furiAlign(w.h, w.k) || [[w.h, null]]) : esc(w.h)}</div><div class="py">${esc(w.p)}</div>
+          <div class="row" style="gap:8px;justify-content:center">${speakBtn(sayW(w))}${hwBtn(w)}</div>
+          <div class="small muted">${esc(w.uk || "—")}</div>
+          ${exs.length ? `<div class="exlist">${exs.map(x => `<div class="exitem"><span class="zh">${esc(x.zh)}</span>${x.py ? `<span class="py">${esc(x.py)}</span>` : ""}<span class="tr">${esc(x.uk)}</span>${speakBtn(x.zh, "Озвучити приклад")}</div>`).join("")}</div>` : ""}
+          ${cloze}
+        </div>` : `<div class="face front" aria-hidden="${c.flipped}">${lesson}${stage}
           <div class="hanzi"${[...String(w.h)].length > 4 ? ` style="font-size:min(${Math.max(1.8, 4.6 - ([...String(w.h)].length - 4) * .45).toFixed(2)}rem, ${(70 / [...String(w.h)].length).toFixed(1)}vw)"` : ""}>${LANG_CUR === "ja" && w.k ? furiSegHtml(furiAlign(w.h, w.k) || [[w.h, null]]) : esc(w.h)}</div><div class="py">${esc(w.p)}</div>
           <div class="row" style="gap:8px;justify-content:center">${speakBtn(sayW(w))}${hwBtn(w)}</div>
           <span class="tap">Натисніть на картку, щоб перевернути</span>
@@ -7770,7 +7787,7 @@ function cardsView(){
           <div class="small muted row" style="gap:6px;justify-content:center;align-items:center"><span><span class="han">${esc(w.h)}</span><span class="pyx"> · ${esc(w.p)}</span></span>${hwBtn(w)}</div>
           ${exs.length ? `<div class="exlist">${exs.map(x => `<div class="exitem"><span class="zh">${esc(x.zh)}</span>${x.py ? `<span class="py">${esc(x.py)}</span>` : ""}<span class="tr">${esc(x.uk)}</span>${speakBtn(x.zh, "Озвучити приклад")}</div>`).join("")}</div>` : ""}
           ${cloze}
-        </div>
+        </div>`}
       </div>
     </div>
     <div class="cardbtns">
@@ -9103,6 +9120,7 @@ const ACT = {
     w.cancelQuiz(); w.showOutline(); hwQMsg(hwL("Дивіться, як пишеться.", "Watch how it is written."));
     w.animateCharacter({onComplete: () => setTimeout(() => hwQNext(e, i, hci), 700)}); },
   closeModal(){ S.modal = null; HWR.w = null; renderModal(); if (!STICKY.has(currentStickyKey())) render(); },
+  cardDir(v){ try { localStorage.setItem("asianish.carddir." + LANG_CUR, v === "rev" ? "rev" : "fw"); } catch(e){} if (S.cards) S.cards.flipped = false; render(); },
   flip(){ if (S.cards){ S.cards.flipped = !S.cards.flipped; render(); } },
   speak(_, el){ speak(el.dataset.say); },
   startDeck(d){ if (!staffUI() && S.view.tab !== "cards") S.view = {tab: "cards"}; startDeck(d); render(); },
