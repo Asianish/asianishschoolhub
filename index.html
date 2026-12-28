@@ -647,6 +647,12 @@ body.sp-ja .tab.special::before{content:"缶 "}
 .hwcitem,.hwcdebt{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}.hwcitem{padding:12px 14px}.hwcdebt{padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:rgba(255,255,255,.55)}
 .hwcwho{display:flex;flex-direction:column;min-width:160px}.hwcwhat{display:flex;flex-direction:column;gap:4px;flex:1 1 240px;min-width:0}.hwcitem>.btn,.hwcdebt>.btn{margin-left:auto}
 @media (max-width:600px){section .hwfhead{flex-wrap:wrap}section .hwfhead>.stack{flex:1 1 calc(100% - 60px);min-width:0}section .hwfhead>.row{flex:1 1 100% !important;justify-content:flex-start;padding-left:40px;box-sizing:border-box}.hwtfolder{padding:8px 10px}.hwtfolder .hwfolder{padding:10px}}
+.paysum{grid-template-columns:repeat(3,minmax(0,1fr))}@media (max-width:640px){.paysum{grid-template-columns:1fr}}
+.payrow{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-left:4px solid var(--line)}.payrow.paid{border-left-color:#3a7d5c}.payrow.unpaid{border-left-color:#c0563f}.payrow.none{border-left-color:var(--gold)}
+.payhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}.paywho{display:flex;flex-direction:column;gap:2px;min-width:0}
+.payblk{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:rgba(255,255,255,.55)}.payblk .pd{flex:1 1 200px}
+.paytog{all:unset;box-sizing:border-box;cursor:pointer;padding:6px 12px;border-radius:999px;font-weight:600;font-size:.85rem;background:#f6e3dd;color:#8a3324;border:1px solid #e7b9ab}.paytog.on{background:#dff0e6;color:#23583f;border-color:#a9d3b8}.paytog:focus-visible{outline:2px solid var(--gold)}
+.payform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:10px;border:1px dashed var(--gold);border-radius:var(--r-sm)}.payform label{display:flex;flex-direction:column;gap:4px}.payform label.row{flex-direction:row;align-items:center}
 .hwfsub{margin:6px 2px 0}.hwfsub .small{font-weight:600;letter-spacing:.02em}
 .hwtfolder{padding:10px 14px}.hwtfolder.open{border-color:var(--gold)}.hwtfolder .hwfolder{box-shadow:none;background:rgba(255,255,255,.6)}
 .hwlang{gap:12px;flex-wrap:wrap}.hwlhead{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px}.hwlhead h3{margin:0}.hwlhead .chev{color:var(--gold-ink)}.hwlhead:focus-visible{outline:2px solid var(--gold);border-radius:8px}
@@ -1072,7 +1078,7 @@ body.sp-ko{background-image:radial-gradient(900px 600px at 0% 0%, rgba(201,161,9
   };
 
   // ---------- маленька «база документів» поверх таблиць Supabase ----------
-  const TABLES = new Set(["settings","teachers","classes","lessons","grammar","cvocab","students","progress","staff","materials","homework","hwsub","hwfb","plinks","board"]);
+  const TABLES = new Set(["settings","teachers","classes","lessons","grammar","cvocab","students","progress","staff","materials","homework","hwsub","hwfb","plinks","board","pay"]);
   const err = (e, code) => Object.assign(new Error(e?.message || String(e)), {code: code || e?.code || "error", cause: e});
   const split = path => { const i = path.indexOf("/"); const t = path.slice(0, i), id = path.slice(i + 1); if (!TABLES.has(t) || !id) throw err("bad path " + path, "invalid"); return [t, id]; };
   const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
@@ -2113,6 +2119,8 @@ async function boot(){
     if (S.phase === "ready" && !document.activeElement?.closest?.("form.hwform,[data-form=hwSave],[data-form=hwCheck]")) render();
   }, e => { fail(e); S.hwMissing = true; }));
   db.collection("board").onSnapshot(q => { S.board = {}; q.docs.forEach(d => S.board[d.id] = {...d.data(), id: d.id}); S.boardMissing = false; if (S.phase === "ready" && !document.activeElement?.closest?.("form[data-form=board]")) render(); }, () => { S.board = {}; S.boardMissing = true; });
+  // Payments (staff only): a teacher sees her own groups and students, the administrator — everyone (database rules enforce this)
+  if (S.isTeacher) db.collection("pay").onSnapshot(q => { S.pay = {}; q.docs.forEach(d => S.pay[d.id] = {...d.data(), id: d.id}); S.payMissing = false; if (S.phase === "ready" && !document.activeElement?.closest?.("form[data-form=payNew]")) render(); }, () => { S.pay = {}; S.payMissing = true; if (S.phase === "ready") render(); });
   // Skills progress: staff read every student's doc; a student can read only her own (database rules enforce this).
   if (S.isTeacher) db.collection("progress").onSnapshot(q => { S.progs = {}; q.docs.forEach(d => { const x = d.data(); S.progs[d.id] = x; if (x && typeof x.alt === "object") for (const [L, a] of Object.entries(x.alt)) if (a) S.progs[d.id + SID_SEP + L] = a; }); if (S.phase === "ready" && !S.pedit && !S.medit && S.view.tab === "prog") render(); }, () => {});
   else if (S.uid) db.doc("progress/" + S.uid).onSnapshot(sn => { S.myProg = sn.exists ? sn.data() : null; if (S.phase === "ready" && S.view.tab === "prog") render(); }, () => {});
@@ -2663,6 +2671,7 @@ function teacherView(){
   if (v.name === "awards") return tAwardsView();
   if (v.name === "hw") return hwStaffView();
   if (v.name === "hwctl") return hwCtlView();
+  if (v.name === "pay") return payView();
   if (v.name === "edit") return editorView();
   if (v.name === "gedit") return geditView();
   if (v.name === "rank") return `<div class="stack">${backCrumb("Рейтинг")}${S.role === "admin" ? adminRankView() : rankView(true, "")}</div>`;
@@ -2840,7 +2849,7 @@ function roleNote(){
     ? "Ви створюєте викладачів, бачите всі групи й учнів школи та керуєте доступами в «Налаштуваннях»."
     : "Роль призначила адміністраторка школи. Ви керуєте своїми групами й учнями та можете редагувати спільну бібліотеку уроків і граматики."}</span></div>`;
 }
-const ALL_VIEWS = new Set(["codes", "hw", "hwctl", "materials", "awards", "rank", "settings"]);
+const ALL_VIEWS = new Set(["codes", "hw", "hwctl", "pay", "materials", "awards", "rank", "settings"]);
 // a teacher is «викладач» or «викладачка»: set on the teacher's card, otherwise guessed from the first name
 const T_MALE = /^(Владислав|Ігор|Давид|Джункю|Джибо|Іван|Олег|Дмитро|Андрій|Олександр|Максим|Сергій|Юрій|Михайло|Артем|Артур|Богдан|Денис|Євген|Роман|Тарас|Віктор|Микола|Петро|Павло|Антон|Кирило|Назар|Василь|Степан|Ілля|Костянтин|Олексій|Вадим|Віталій|Ярослав|Станіслав|Руслан|Ростислав|Едуард|Валентин|Георгій|Гліб|Марк|Матвій|Тимур|Тимофій|Захар|Данило|Даниїл|Нікіта|Леонід|Григорій)$/;
 const tMale = t => t?.gender ? t.gender === "m" : String(t?.name || "").split(/\s+/).some(w => T_MALE.test(w));
@@ -2856,6 +2865,7 @@ function allViewWrap(name){
     return hwStaffView();
   }
   if (name === "hwctl") return hwCtlView();
+  if (name === "pay") return payView();
   if (name === "materials") return matView();
   if (name === "awards") return tAwardsView();
   if (name === "settings") return settingsView();
@@ -2892,6 +2902,7 @@ function allToolsHtml(){
       ${card("codes", "码", "Коди для входу", `Коди всіх ${C.length} груп і учнів трьох мов з готовими повідомленнями.`)}
       ${card("hw", "作", "Домашні завдання", `Усі ДЗ школи (${H.length}) — перегляд і перевірка. Нове ДЗ задається всередині мови.`)}
       ${card("hwctl", "查", "Контроль ДЗ", "Хто не здав вчасно і скільки відповідей чекає перевірки — у всіх викладачів.")}
+      ${card("pay", "付", "Оплати", "Блоки занять і оплати за учнів, пари та групи — у всіх викладачів.")}
       ${card("materials", "材", "Матеріали", "Посилання всіх викладачів у папках за рівнями HSK, 급 і JLPT.")}
       ${card("awards", "奖", "Нагороди викладачів", `Усі ${T.length} викладачів і «Викладач місяця» — один на всю школу.`)}
       ${card("rank", "榜", "Рейтинг", "Спільний рейтинг усіх учнів школи з фільтром за викладачем і групою.")}
@@ -2979,6 +2990,7 @@ function adminHome(){
         <button class="excard" data-act="go" data-arg="library">${S.role === "admin" ? "" : `<span class="glyph">课</span>`}<b>Бібліотека</b><span class="small muted">Спільна лексика й граматика HSK для всіх викладачів.</span></button>
         <button class="excard" data-act="go" data-arg="hw">${S.role === "admin" ? "" : `<span class="glyph">作</span>`}<b>Домашні завдання</b><span class="small muted">Задати ДЗ групі чи учню: текст, сторінки підручника, посилання. Перевірка й коментарі.</span></button>
         <button class="excard" data-act="go" data-arg="hwctl">${S.role === "admin" ? "" : `<span class="glyph">查</span>`}<b>Контроль ДЗ</b><span class="small muted">${S.role === "admin" ? "Хто з учнів не здав ДЗ вчасно та скільки відповідей чекає перевірки у кожного викладача." : "Хто з ваших учнів не здав ДЗ вчасно."}</span></button>
+        <button class="excard" data-act="go" data-arg="pay">${S.role === "admin" ? "" : `<span class="glyph">付</span>`}<b>Оплати</b><span class="small muted">${S.role === "admin" ? "Блоки занять і оплати за учнів, пари та групи — у кожного викладача." : "Відмічайте початок блоку занять і чи є оплата — за кожного учня, пару й групу."}</span></button>
         <button class="excard" data-act="go" data-arg="awards">${S.role === "admin" ? "" : `<span class="glyph">奖</span>`}<b>Нагороди викладачів</b><span class="small muted">${TACH.length} нагород за успіхи учнів, матеріали й відгуки, «Викладач місяця» та номінації від школи.</span></button>
         <button class="excard" data-act="go" data-arg="rank">${S.role === "admin" ? "" : `<span class="glyph">榜</span>`}<b>Рейтинг</b><span class="small muted">Спільний рейтинг усіх студентів ${LNAME()}ої, з фільтром за викладачем і групою.</span></button>
         <button class="excard" data-act="go" data-arg="settings">${S.role === "admin" ? "" : `<span class="glyph">设</span>`}<b>Налаштування</b><span class="small muted">Назва школи, команда й доступи.</span></button>
@@ -3023,6 +3035,7 @@ function teacherHome(t){
         <button class="excard" data-act="go" data-arg="library">${S.role === "admin" ? "" : `<span class="glyph">课</span>`}<b>Бібліотека</b><span class="small muted">Спільна лексика й граматика HSK. Зміни одразу бачать усі студенти.</span></button>
         <button class="excard" data-act="go" data-arg="hw">${S.role === "admin" ? "" : `<span class="glyph">作</span>`}<b>Домашні завдання</b><span class="small muted">Задати ДЗ групі чи учню: текст, сторінки підручника, посилання. Перевірка й коментарі.</span></button>
         <button class="excard" data-act="go" data-arg="hwctl">${S.role === "admin" ? "" : `<span class="glyph">查</span>`}<b>Контроль ДЗ</b><span class="small muted">${S.role === "admin" ? "Хто з учнів не здав ДЗ вчасно та скільки відповідей чекає перевірки у кожного викладача." : "Хто з ваших учнів не здав ДЗ вчасно."}</span></button>
+        <button class="excard" data-act="go" data-arg="pay">${S.role === "admin" ? "" : `<span class="glyph">付</span>`}<b>Оплати</b><span class="small muted">${S.role === "admin" ? "Блоки занять і оплати за учнів, пари та групи — у кожного викладача." : "Відмічайте початок блоку занять і чи є оплата — за кожного учня, пару й групу."}</span></button>
         <button class="excard" data-act="go" data-arg="awards">${S.role === "admin" ? "" : `<span class="glyph">奖</span>`}<b>Нагороди викладачів</b><span class="small muted">${TACH.length} нагород за успіхи учнів, матеріали й відгуки, «Викладач місяця» та номінації від школи.</span></button>
         <button class="excard" data-act="go" data-arg="rank">${S.role === "admin" ? "" : `<span class="glyph">榜</span>`}<b>Рейтинг</b><span class="small muted">Спільний рейтинг усіх студентів ${LNAME()}ої; фільтр «Мої учні» та за групами.</span></button>
         ${admin ? "" : `<button class="excard" data-act="go" data-arg="settings">${S.role === "admin" ? "" : `<span class="glyph">设</span>`}<b>Мій профіль і доступ</b><span class="small muted">Ім'я, предмет, ваша роль.</span></button>`}
@@ -5169,6 +5182,62 @@ function hwStaffView(){
   const h = S.hwSel && S.hw?.[S.hwSel]; if (h) return hwDetailView(h);
   return `<div class="stack">${backCrumb("Домашні завдання")}<div class="spread"><div><div class="eyebrow">作业 · Домашні завдання</div><h1 class="pt">Домашні завдання</h1></div><button class="btn sm gold" data-act="go" data-arg="hwctl">查 Контроль ДЗ</button></div>${hwListStaff("")}${hwBinHtml()}</div>`;
 }
+
+// =====================================================================
+// «Оплати»: a teacher marks, for each individual student, pair and group, when a block of lessons starts and whether it is paid.
+// Stored in table pay (row id = class id); only the class's teacher and the administrator can see or change it.
+// =====================================================================
+const payKind = c => c.kind === "individual" ? "solo" : /^\s*пар/i.test(c.name || "") || /^\s*pair/i.test(c.name || "") ? "pair" : "group";
+const PAY_KINDS = [["solo", "Індивідуальні учні"], ["pair", "Пари"], ["group", "Групи"]];
+const payBlocks = cid => [...(S.pay?.[cid]?.blocks || [])].sort((a, b) => String(b.start).localeCompare(String(a.start)) || (b.at || 0) - (a.at || 0));
+const payState = cid => { const b = payBlocks(cid)[0]; return !b ? "none" : b.paid ? "paid" : "unpaid"; };
+function payRow(c, showT){
+  const bl = payBlocks(c.id), last = bl[0], st = payState(c.id), open = S.payOpen?.[c.id], neu = S.payNew === c.id;
+  const names = Object.values(S.students).filter(x => !x.deleted && x.classId === c.id).map(dispName).sort((a, b) => a.localeCompare(b, "uk"));
+  const blk = (b, main) => `<div class="payblk${b.paid ? " paid" : ""}">
+      <span class="pd"><span class="small muted">${main ? "Поточний блок" : "Блок"} з</span> <b class="num">${fmtDate(b.start)}</b>${b.note ? ` <span class="small muted">· ${esc(b.note)}</span>` : ""}</span>
+      <button type="button" class="paytog${b.paid ? " on" : ""}" data-act="payToggle" data-arg="${esc(c.id)}|${esc(b.id)}" aria-pressed="${!!b.paid}">${b.paid ? "✅ Оплачено" : "⏳ Не оплачено"}</button>
+      ${main ? "" : `<button type="button" class="link small" data-act="payDel" data-arg="${esc(c.id)}|${esc(b.id)}">видалити</button>`}</div>`;
+  return `<div class="panel payrow ${st}">
+    <div class="payhead"><div class="paywho"><b>${esc(c.name)}</b><span class="small muted">${esc(lvName(c.course || HSK[0]))}${c.schedule ? " · " + esc(c.schedule) : ""}${showT ? " · " + esc(S.teachers[c.teacherId]?.name || "без викладача") : ""}</span>${c.kind !== "individual" ? `<span class="small muted koraw">${names.length ? esc(names.join(", ")) : "учні ще не увійшли"}</span>` : ""}</div>
+      <span class="pill ${st === "paid" ? "ok" : st === "unpaid" ? "warn" : "soft"}">${st === "paid" ? "оплачено" : st === "unpaid" ? "не оплачено" : "блоків ще немає"}</span></div>
+    ${last ? blk(last, true) : ""}
+    ${neu ? `<form class="payform" data-form="payNew" data-id="${esc(c.id)}"><label class="small">Початок нового блоку <input class="input" type="date" name="start" value="${dstr(new Date())}" required></label>
+        <label class="small row" style="gap:6px"><input type="checkbox" name="paid"> вже оплачено</label>
+        <label class="small" style="flex:1 1 180px">Примітка <input class="input" name="note" maxlength="80" placeholder="напр. 8 занять, оплата частинами"></label>
+        <div class="row" style="gap:6px"><button class="btn sm primary">Зберегти</button><button type="button" class="btn sm ghost" data-act="payNew" data-arg="">Скасувати</button></div></form>`
+      : `<div class="row" style="gap:8px"><button class="btn sm" data-act="payNew" data-arg="${esc(c.id)}">+ Новий блок</button>${bl.length > 1 ? `<button class="btn sm ghost" data-act="payHist" data-arg="${esc(c.id)}">${open ? "Сховати історію" : `Історія (${bl.length - 1})`}</button>` : ""}</div>`}
+    ${open && bl.length > 1 ? `<div class="stack" style="gap:6px">${bl.slice(1).map(b => blk(b, false)).join("")}</div>` : ""}
+  </div>`;
+}
+function payView(){
+  const admin = S.role === "admin", fixedT = admin ? (S.view.tid || "") : (myTeacherId() || "");
+  const f = (S.payF ||= {lang: "", tid: "", show: "all"});
+  const LN = {zh: "Китайська", ko: "Корейська", ja: "Японська"};
+  let cls = Object.values(S.classes).filter(c => !c.deleted);
+  if (fixedT) cls = cls.filter(c => c.teacherId === fixedT);
+  else if (admin){ if (f.lang) cls = cls.filter(c => clsLang(c) === f.lang); if (f.tid) cls = cls.filter(c => c.teacherId === f.tid); }
+  else cls = [];
+  const cnt = {paid: 0, unpaid: 0, none: 0}; cls.forEach(c => cnt[payState(c.id)]++);
+  const shown = cls.filter(c => f.show === "all" || payState(c.id) === f.show).sort((a, b) => String(a.name).localeCompare(String(b.name), "uk"));
+  const showT = admin && !fixedT && !f.tid;
+  const ts = admin && !fixedT ? Object.values(S.teachers).filter(t => !f.lang || tLang(t) === f.lang).sort((a, b) => String(a.name).localeCompare(String(b.name), "uk")) : [];
+  const chip = (v, t) => `<button class="chip${f.show === v ? " on" : ""}" data-act="payShow" data-arg="${v}" aria-pressed="${f.show === v}">${t}</button>`;
+  const secs = PAY_KINDS.map(([k, t]) => { const L = shown.filter(c => payKind(c) === k); return L.length ? `<section class="stack" style="gap:8px"><div class="sh"><h3>${t}</h3><span class="small muted num">${L.length}</span></div>${L.map(c => payRow(c, showT)).join("")}</section>` : ""; }).join("");
+  return `<div class="stack">${backCrumb("Оплати")}
+    <div><div class="eyebrow">付款 · Оплати</div><h1 class="pt">Оплати</h1>
+      <p class="muted" style="max-width:68ch">Для кожного індивідуального учня, пари й групи відмічайте <b>дату початку блоку занять</b> і <b>чи є оплата</b>. ${admin ? "Ви бачите оплати всіх викладачів." : "Ці відмітки бачите лише ви та адміністраторка школи — учні їх не бачать."}</p></div>
+    ${S.payMissing ? `<div class="note warn">Розділ «Оплати» ще не підключено в базі даних. ${admin ? "Запустіть файл asianish-pay.sql у Supabase → SQL Editor." : "Зверніться до адміністраторки школи."}</div>` : ""}
+    ${admin && !fixedT ? `<div class="row" style="gap:8px;flex-wrap:wrap"><select class="input" style="width:auto" data-chg="payLang"><option value="">Усі мови</option>${Object.entries(LN).map(([k, v]) => `<option value="${k}"${f.lang === k ? " selected" : ""}>${v}</option>`).join("")}</select>
+      <select class="input" style="width:auto" data-chg="payT"><option value="">Усі викладачі</option>${ts.map(t => `<option value="${esc(t.id)}"${f.tid === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>` : ""}
+    <div class="hwcsum paysum">
+      <button class="panel hwcjump" data-act="payShow" data-arg="unpaid"><span class="small muted">⏳ Не оплачено</span><b class="num">${cnt.unpaid}</b><span class="small muted">поточний блок без оплати</span></button>
+      <button class="panel hwcjump" data-act="payShow" data-arg="none"><span class="small muted">📝 Без відміток</span><b class="num">${cnt.none}</b><span class="small muted">ще не додано жодного блоку</span></button>
+      <button class="panel hwcjump" data-act="payShow" data-arg="paid"><span class="small muted">✅ Оплачено</span><b class="num">${cnt.paid}</b><span class="small muted">поточний блок оплачено</span></button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${chip("all", "Усі · " + cls.length)}${chip("unpaid", "Не оплачено · " + cnt.unpaid)}${chip("none", "Без відміток · " + cnt.none)}${chip("paid", "Оплачено · " + cnt.paid)}</div>
+    ${secs || emptyBox("付", cls.length ? "Тут нікого немає" : "Ще немає груп і учнів", cls.length ? "Оберіть інший фільтр." : "Коли з'являться ваші групи й учні, тут можна буде відмічати оплати.")}
+  </div>`;
+}
 // ---------- «Контроль ДЗ»: who has overdue homework (teachers: their own students; admin: everyone + teachers' unchecked answers)
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 // ---- Контроль ДЗ: a teacher sees only her own groups and individual students; the administrator chooses
@@ -6909,7 +6978,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-23-v11";
+const BUILD = "2026-12-28-v1";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -9264,6 +9333,13 @@ const ACT = {
     S.hwSel = hid; S.hwEdit = null; S.hwFocus = sid || null; S.hwFbEdit = fb && sid ? sid : null; render(); window.scrollTo(0, 0);
     if (S.hwFbEdit) setTimeout(() => document.getElementById("hwf-t")?.focus({preventScroll: true}), 60); },
   hwcAll(){ S.hwFocus = null; render(); },
+  payShow(v){ const f = (S.payF ||= {lang: "", tid: "", show: "all"}); f.show = f.show === v && v !== "all" ? "all" : v; render(); },
+  payNew(cid){ S.payNew = cid || null; render(); if (cid) setTimeout(() => document.querySelector('[data-form=payNew] input[name=start]')?.focus(), 30); },
+  payHist(cid){ (S.payOpen ||= {})[cid] = !S.payOpen[cid]; render(); },
+  async payToggle(arg){ const [cid, bid] = String(arg).split("|"); const blocks = payBlocks(cid).map(b => b.id === bid ? {...b, paid: !b.paid, at: Date.now(), by: S.uid || ""} : b);
+    await paySave(cid, blocks, blocks.find(b => b.id === bid)?.paid ? "Відмічено: оплачено ✅" : "Відмічено: не оплачено"); },
+  payDel(arg){ const [cid, bid] = String(arg).split("|"), b = payBlocks(cid).find(x => x.id === bid); if (!b) return;
+    S.modal = {kind: "confirm", title: "Видалити блок?", text: `Блок з ${fmtDate(b.start)} зникне з історії оплат.`, yes: "Видалити", run: () => paySave(cid, payBlocks(cid).filter(x => x.id !== bid), "Блок видалено")}; renderModal(); },
   hwcJump(id){ document.getElementById(id)?.scrollIntoView({behavior: "smooth", block: "start"}); },
   hwEditT(id){ const h = S.hw?.[id]; if (!h) return; phReset("h|" + id); S.hwEdit = {...h, classIds: [...(h.classIds || [])], sids: [...(h.sids || [])], links: [...(h.links || [])], tasks: hwTasks(h).map(t => ({...t})), lessonId: "", gramId: "", addKind: "text"}; render(); window.scrollTo(0, 0); },
   hwCancel(){ tdClear(); if (S.hwEdit) phReset(hwPhKey(S.hwEdit)); S.hwEdit = null; render(); },
@@ -9382,7 +9458,17 @@ const ACT = {
     catch(e){ if (e.code !== "declined") toast("Не вдалося зберегти файл"); }
   }
 };
+async function paySave(cid, blocks, msg){
+  const c = S.classes[cid]; const prev = S.pay?.[cid];
+  const body = {classId: cid, teacherId: c?.teacherId || "", blocks: blocks.slice(0, 60), updatedAt: Date.now()};
+  (S.pay ||= {})[cid] = {...body, id: cid}; render();
+  try { await S.db.doc("pay/" + cid).set(body); if (msg) toast(msg); }
+  catch(e){ if (prev) S.pay[cid] = prev; else delete S.pay[cid]; render(); toast(S.payMissing ? "Розділ «Оплати» ще не підключено в базі" : "Не вдалося зберегти — перевірте інтернет"); }
+}
 const FORM = {
+  async payNew(f){ const cid = f.dataset.id, start = f.start.value; if (!cid || !start) return;
+    const b = {id: rid("b"), start, paid: !!f.paid.checked, note: f.note.value.trim().slice(0, 80), at: Date.now(), by: S.uid || ""};
+    S.payNew = null; await paySave(cid, [b, ...payBlocks(cid)], "Новий блок з " + fmtDate(start) + (b.paid ? " · оплачено ✅" : "")); },
   async board(f){
     if (S.role !== "admin") return;
     const fd = new FormData(f), old = S.bdEdit?.id ? S.board[S.bdEdit.id] : null;
@@ -9660,6 +9746,7 @@ document.addEventListener("change", async e => {
   if (el.dataset.ef === "hidden" && S.edit) S.edit.hidden = el.checked;
   if (el.dataset.ef === "hsk" && S.edit) S.edit.hsk = el.value;
   const c = el.dataset.chg; if (!c) return;
+  if (c === "payLang" || c === "payT"){ const f = (S.payF ||= {lang: "", tid: "", show: "all"}); if (c === "payLang"){ f.lang = el.value; f.tid = ""; } else f.tid = el.value; render(); return; }
   if (c === "stlevel"){ const id = el.dataset.id, st = S.students[id], v = el.value, upd = {lvo: v, lvoAt: Date.now()};
     if (!classOf(st) && v) upd.level = v;
     try { await stuUpd(id, upd); Object.assign(st, upd); toast(v ? "Рівень студента: " + lvName(v) : "Рівень — як у групі"); render(); } catch(err){ toast("Не вдалося змінити рівень"); } }
