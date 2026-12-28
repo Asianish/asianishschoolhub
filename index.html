@@ -6997,7 +6997,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-28-v5";
+const BUILD = "2026-12-28-v6";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -7975,9 +7975,51 @@ const exWith = w => exList(w).filter(x => x.zh.includes(coreH(w.h)));
 // «Складіть речення»: the answer, the teacher's other variants, and in Chinese the time put at the very beginning
 // (我今天晚上在家看电视 = 今天晚上我在家看电视) — both orders are correct, as the grammar rule itself says
 const ZH_TIME = /^(今天|明天|昨天|后天|前天|现在|刚才|早上|上午|中午|下午|晚上|夜里|每天|天天|周末|今年|明年|去年|以前|以后|最近|星期.|周.|礼拜.|[0-9一二三四五六七八九十两半]+(点|点钟|号|日|月|年|分钟?|个月)?.*|.+的时候)$/;
+// Korean: words marked by particles (저는, 학교에, 친구하고, 빵을…) and time words can stand in any order before the verb,
+// which always stays last in its clause (저는 오늘 학교에 가요 = 오늘 저는 학교에 가요). A modifier or adverb moves together
+// with the word after it; a linking word (그래서…) stays first; clauses (…지만, …아서, …고) keep their order.
+const KO_PTC = /(은|는|이|가|을|를|에|에서|에게|한테|께|께서|와|과|하고|랑|이랑|도|만|부터|까지|로|으로|처럼|보다|에게서|한테서)$/;
+const KO_TIMEW = /^(오늘|내일|어제|모레|그제|지금|요즘|매일|매주|매달|아침|점심|저녁|밤|낮|오전|오후|주말|평일|올해|내년|작년|이번|다음|지난|가끔|자주|항상|보통|언제나|먼저|나중에|[0-9]+(시|분|월|일|년|살)?)$/;
+const KO_NOTFREE = /^(같이|많이|빨리|천천히|일찍|늦게|잘|못|안|더|아주|너무|정말|진짜|조금|좀|다|또|꼭|함께|혼자|열심히|이|그|저|이런|그런|저런|어떤|무슨|어느|몇|모든|여러|새|헌|옛)$/;
+const KO_LINK = /^(그래서|그리고|하지만|그런데|그러면|그러나|그럼|그러니까|그래도|그러므로|따라서|또한|게다가)$/;
+const KO_CLAUSE = /(지만|서|니까|는데|은데|면서|러|도록|고|면|거나|자마자|려고)$/;
+const KO_TOPIC = /^(저|나|너|우리|저희|제가|그|그녀|이것|그것|저것|여기|거기|저기|오늘|내일|어제|지금|요즘|주말|아침|저녁|밤)(는|은)$/;
+function koOrderOk(ans, user, strip){
+  // «맛있는 빵을», «좋은 친구를»: a -는/-은 word right before a noun is a description of it, not a topic — it moves with that noun
+  const nB = ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 && c % 28 === 4; }; // syllable ends in ㄴ (큰, 예쁜, 어려운)
+  const adn = t => { const L = t.slice(-1), P = t.slice(-2, -1); if (t.length < 2 && !nB(L)) return false;
+    if (L === "는" || L === "은") return /[있없하되먹가오보읽듣사아드니좋많적작같싫높낮넓좁맑밝길짧쉽]/.test(P) && !KO_TOPIC.test(t);
+    return nB(L) && !KO_PTC.test(t); };
+  const modif = i => { const t = strip(ans[i]), nx = ans[i + 1]; return nx != null && i + 1 < ans.length - 1 && KO_PTC.test(strip(nx)) && adn(t); };
+  const free = (x, i) => { const t = strip(x); return !KO_NOTFREE.test(t) && !modif(i) && (KO_TIMEW.test(t) || (KO_PTC.test(t) && t.length > 1)); };
+  // split the answer into clauses; inside each, blocks that may change places + the verb block that stays last
+  const clauses = []; let cur = [];
+  ans.forEach((w, i) => { cur.push(w); if (i < ans.length - 1 && KO_CLAUSE.test(strip(w)) && !KO_PTC.test(strip(w))){ clauses.push(cur); cur = []; } });
+  if (cur.length) clauses.push(cur);
+  const U = user.map(strip); let pos = 0;
+  for (const cl of clauses){
+    let head = [];
+    if (KO_LINK.test(strip(cl[0])) && cl.length > 1) head = [cl.shift()];
+    const blocks = []; let b = [];
+    cl.forEach((w, i) => { b.push(strip(w)); if (i < cl.length - 1 && free(w, ans.indexOf(w))){ blocks.push(b); b = []; } });
+    const last = b;   // the verb and whatever must stand right before it
+    for (const h of head){ if (U[pos] !== strip(h)) return false; pos++; }
+    const n = blocks.reduce((s, x) => s + x.length, 0), seg = U.slice(pos, pos + n), used = new Array(blocks.length).fill(false);
+    const fit = k => { if (k === seg.length) return used.every(Boolean); for (let j = 0; j < blocks.length; j++){ if (used[j]) continue; const bl = blocks[j]; if (bl.every((t, o) => seg[k + o] === t)){ used[j] = true; if (fit(k + bl.length)) return true; used[j] = false; } } return false; };
+    if (!fit(0)) return false;
+    pos += n;
+    for (const t of last){ if (U[pos] !== t) return false; pos++; }
+  }
+  return pos === U.length;
+}
 function orderOk(q, seq){
   const strip = x => stripP(x), built = strip(seq.join("")), ok = [q.a, ...(q.alt || [])].map(strip);
   if (ok.includes(built)) return true;
+  if (/[\uac00-\ud7a3]/.test(q.a || "")){
+    const words = [...(q.words || [])], ans = []; let rest = strip(q.a);
+    while (rest){ const k = words.findIndex(w => w && rest.startsWith(strip(w))); if (k < 0) return false; ans.push(words[k]); rest = rest.slice(strip(words[k]).length); words.splice(k, 1); }
+    return koOrderOk(ans, seq, strip);
+  }
   if (!/[\u4e00-\u9fff]/.test(q.a || "")) return false;
   // the answer as a sequence of the given pieces
   const words = [...(q.words || [])], ans = []; let rest = strip(q.a);
