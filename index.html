@@ -6993,7 +6993,7 @@ function hwQNext(e, i, hci){
   else render();
 }
 // ---- a newer version of the site: browsers keep the old page for days, so check now and then and offer a one-tap update
-const BUILD = "2026-12-28-v3";
+const BUILD = "2026-12-28-v4";
 async function verCheck(){
   if (S.newVer || location.protocol === "file:") return;
   try {
@@ -9018,7 +9018,6 @@ const ACT = {
   myLang(a){ switchMyLang(a); },
   reloadPage(){ location.reload(); },
   async plinkCopy(sid){
-    if (sidAlt(sid)){ toast("Посилання для батьків поки працює лише для основної мови учня"); return; }
     let lk = plinkOf(sid);
     if (!lk){ const id = plinkToken();
       try { await S.db.doc("plinks/" + id).set({sid, by: S.uid || "", at: Date.now()}); lk = {id, sid, at: Date.now()}; (S.plinks = S.plinks || {})[id] = lk; }
